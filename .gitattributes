@@ -1,0 +1,2 @@
+docker-db/setup-docker-db.sh text eol=lf
+docker-db/setup-docker-db.ps1 text eol=lf
