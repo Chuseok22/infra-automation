@@ -632,6 +632,12 @@ function Invoke-ComposeForService {
         } else {
             Invoke-DockerCompose -Arguments @("up", "-d")
         }
+        # $PSNativeCommandUseErrorActionPreference=$false 설정 때문에 docker compose
+        # 실패가 예외로 전파되지 않는다. bash 원본은 set -euo pipefail로 up -d 실패 시
+        # 즉시 중단되므로, 동일한 패리티를 위해 종료 코드를 직접 확인한다.
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-Fail "$ServiceName 컨테이너 실행에 실패했습니다 (exit code: $LASTEXITCODE)"
+        }
     } finally {
         Pop-Location
     }
@@ -710,6 +716,12 @@ function New-PostgresExtensionsIfRequested {
             -d $script:PostgresDatabaseValue `
             -v ON_ERROR_STOP=1 `
             -c "CREATE EXTENSION IF NOT EXISTS `"$quotedExtensionName`";"
+
+        # bash 원본은 set -euo pipefail로 이 psql 실패 시 스크립트 전체가 즉시
+        # 중단된다. 동일한 패리티를 위해 경고만 남기고 계속 진행하지 않고 중단한다.
+        if ($LASTEXITCODE -ne 0) {
+            Invoke-Fail "extension 생성 실패: $extensionName (exit code: $LASTEXITCODE)"
+        }
     }
 }
 
