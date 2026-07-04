@@ -94,7 +94,9 @@ Docker daemon이 실행 중이어야 합니다.
 
 ## 4. 실행 방법
 
-GitHub repository에 `setup-docker-db.sh` 파일을 업로드한 뒤, 아래 형식으로 실행합니다.
+실행 환경에 따라 아래 두 가지 방식 중 하나를 사용합니다.
+
+### 4.1 macOS / Linux / WSL2 / Git Bash
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/{OWNER}/{REPO}/main/docker-db/setup-docker-db.sh | bash
@@ -107,6 +109,24 @@ curl -fsSL https://raw.githubusercontent.com/chuseok22/infra-automation/main/doc
 ```
 
 > `curl | bash` 방식으로 실행되므로 스크립트 내부 사용자 입력은 `/dev/tty`를 통해 처리됩니다.
+
+WSL2와 Git Bash 모두 Bash 환경이므로 별도 스크립트 없이 동일한 명령을 사용합니다. Git Bash는 Docker Desktop 설치 시 함께 제공되는 것이 아니므로, [Git for Windows](https://git-scm.com/downloads/win)를 별도로 설치해야 합니다.
+
+### 4.2 순수 PowerShell (WSL2/Git Bash 없이 Windows 네이티브로 실행)
+
+PowerShell 7 이상(`pwsh`)이 필요합니다. [Microsoft 공식 설치 안내](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows)를 참고해 설치할 수 있습니다.
+
+```powershell
+irm https://raw.githubusercontent.com/{OWNER}/{REPO}/main/docker-db/setup-docker-db.ps1 | iex
+```
+
+예시:
+
+```powershell
+irm https://raw.githubusercontent.com/chuseok22/infra-automation/main/docker-db/setup-docker-db.ps1 | iex
+```
+
+`irm | iex`는 PowerShell에서 `curl | bash`와 동일한 역할을 하는 실행 방식입니다. `iex`가 현재 콘솔 세션에서 스크립트를 평가하므로 표준입력이 그대로 유지되어, `bash` 버전처럼 별도의 `/dev/tty` 우회 처리가 필요하지 않습니다.
 
 ---
 
