@@ -1,0 +1,31 @@
+{
+  "name": "@chuseok22/infra-automation",
+  "version": "0.1.0",
+  "description": "PostgreSQL/MongoDB/Redis Docker 컨테이너 자동 세팅을 포함한 인프라 자동화 CLI",
+  "type": "module",
+  "bin": {
+    "infra-automation": "./dist/index.js"
+  },
+  "files": ["dist"],
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "scripts": {
+    "build": "tsc && node scripts/postbuild.mjs",
+    "prepublishOnly": "npm run build",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage --passWithNoTests"
+  },
+  "dependencies": {
+    "@inquirer/prompts": "^5.3.0",
+    "commander": "^12.1.0",
+    "picocolors": "^1.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@vitest/coverage-v8": "^1.6.0",
+    "typescript": "^5.5.0",
+    "vitest": "^1.6.0"
+  }
+}

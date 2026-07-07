@@ -3,4 +3,6 @@
 /.docs
 /docs
 /.issue
-docker-db/docs
+dist
+node_modules
+coverage
