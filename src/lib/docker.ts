@@ -64,6 +64,10 @@ export async function waitForContainerHealthy(
       containerName,
     ], { encoding: 'utf8' });
 
+    if (result.error || result.status !== 0) {
+      throw new CliError(`${containerName} 컨테이너 상태 확인에 실패했습니다.`);
+    }
+
     const status = (result.stdout ?? '').trim();
 
     if (status === 'healthy') {

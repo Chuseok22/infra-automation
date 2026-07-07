@@ -117,6 +117,13 @@ describe('waitForContainerHealthy', () => {
     mockedSpawnSync.mockReturnValue({ status: 0, error: undefined, stdout: 'starting' } as any);
     await expect(waitForContainerHealthy('postgres', 2, 1)).rejects.toThrow(CliError);
   });
+
+  it('throws a CliError immediately when docker inspect itself fails', async () => {
+    mockedSpawnSync.mockReturnValue({ status: 1, error: undefined, stdout: '' } as any);
+    await expect(waitForContainerHealthy('postgres', 30, 1)).rejects.toThrow(
+      'postgres 컨테이너 상태 확인에 실패했습니다.',
+    );
+  });
 });
 
 describe('createPostgresExtension', () => {
