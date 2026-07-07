@@ -75,6 +75,7 @@
 
 - Docker
 - Docker Compose
+- Node.js 18.18 이상 (npx 실행에 필요)
 
 스크립트는 아래 명령어 중 사용 가능한 것을 자동으로 감지합니다.
 
@@ -94,39 +95,19 @@ Docker daemon이 실행 중이어야 합니다.
 
 ## 4. 실행 방법
 
-실행 환경에 따라 아래 두 가지 방식 중 하나를 사용합니다.
-
-### 4.1 macOS / Linux / WSL2 / Git Bash
+Node.js와 Docker/Docker Compose가 설치되어 있다면 OS에 관계없이 동일한 명령으로 실행합니다.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/{OWNER}/{REPO}/main/docker-db/setup-docker-db.sh | bash
+npx @chuseok22/infra-automation docker-db
 ```
 
-예시:
+특정 버전을 고정해서 실행하려면 다음과 같이 버전을 명시합니다.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/chuseok22/infra-automation/main/docker-db/setup-docker-db.sh | bash
+npx @chuseok22/infra-automation@1.0.0 docker-db
 ```
 
-> `curl | bash` 방식으로 실행되므로 스크립트 내부 사용자 입력은 `/dev/tty`를 통해 처리됩니다.
-
-WSL2와 Git Bash 모두 Bash 환경이므로 별도 스크립트 없이 동일한 명령을 사용합니다. Git Bash는 Docker Desktop 설치 시 함께 제공되는 것이 아니므로, [Git for Windows](https://git-scm.com/downloads/win)를 별도로 설치해야 합니다.
-
-### 4.2 순수 PowerShell (WSL2/Git Bash 없이 Windows 네이티브로 실행)
-
-PowerShell 7 이상(`pwsh`)이 필요합니다. [Microsoft 공식 설치 안내](https://learn.microsoft.com/powershell/scripting/install/installing-powershell-on-windows)를 참고해 설치할 수 있습니다.
-
-```powershell
-irm https://raw.githubusercontent.com/{OWNER}/{REPO}/main/docker-db/setup-docker-db.ps1 | iex
-```
-
-예시:
-
-```powershell
-irm https://raw.githubusercontent.com/chuseok22/infra-automation/main/docker-db/setup-docker-db.ps1 | iex
-```
-
-`irm | iex`는 PowerShell에서 `curl | bash`와 동일한 역할을 하는 실행 방식입니다. `iex`가 현재 콘솔 세션에서 스크립트를 평가하므로 표준입력이 그대로 유지되어, `bash` 버전처럼 별도의 `/dev/tty` 우회 처리가 필요하지 않습니다.
+macOS, Linux, Windows(PowerShell/cmd), WSL2, Git Bash 모두 동일한 명령으로 동작합니다.
 
 ---
 
@@ -528,8 +509,8 @@ docker compose up -d
 | 기준 | 결정 |
 |---|---|
 | 설치 위치 | 사용자 홈 경로의 `~/ContainerData` |
-| 스크립트 형태 | Bash 단일 파일 |
-| 실행 방식 | `curl | bash` |
+| 스크립트 형태 | TypeScript 기반 npm CLI (`@chuseok22/infra-automation`) |
+| 실행 방식 | `npx @chuseok22/infra-automation docker-db` |
 | DB 구조 | PostgreSQL, MongoDB, Redis compose 분리 |
 | volume 관리 | DB별 bind mount 사용 |
 | PostgreSQL image | custom image build |
@@ -544,51 +525,28 @@ docker compose up -d
 
 ---
 
-## 18. Repository 구조 예시
+## 18. Repository 구조
 
-이 repository는 Docker DB 세팅뿐 아니라 이후 추가될 인프라 자동화 스크립트까지 함께 관리하는 구조를 권장합니다.
-
-권장 구조는 다음과 같습니다.
+이 저장소는 `@chuseok22/infra-automation`이라는 단일 npm CLI 패키지로 관리되며, 기능은 서브커맨드로 구분됩니다.
 
 ```text
 infra-automation
-├── docker-db
-│   ├── setup-docker-db.sh
-│   └── docs
-│       └── docker-db-container-setup-report.md
-├── server-init
-├── deploy
-├── backup
+├── src/
+│   ├── index.ts
+│   ├── commands/
+│   │   └── docker-db/
+│   └── lib/
+├── tests/
+├── package.json
 └── README.md
 ```
 
-따라서 `setup-docker-db.sh`를 `docker-db` 디렉터리 아래에 두는 경우 실행 URL은 다음 형식입니다.
+향후 `server-init`, `deploy`, `backup` 등이 추가되면 동일 패키지의 서브커맨드로 확장됩니다.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/{OWNER}/{REPO}/main/docker-db/setup-docker-db.sh | bash
+npx @chuseok22/infra-automation docker-db
+npx @chuseok22/infra-automation server-init   # 추후 추가
 ```
-
-예시:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/chuseok22/infra-automation/main/docker-db/setup-docker-db.sh | bash
-```
-
-만약 DB 자동화만 따로 관리하는 단일 목적 repository로 운영한다면 아래처럼 루트에 둘 수 있습니다.
-
-```text
-infra-automation
-├── setup-docker-db.sh
-└── README.md
-```
-
-이 경우 실행 URL도 루트 경로 기준으로 바뀝니다.
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/{OWNER}/{REPO}/main/setup-docker-db.sh | bash
-```
-
-현재 README의 실행 예시는 확장형 repository 구조인 `docker-db/setup-docker-db.sh` 경로를 기준으로 합니다.
 
 ---
 
