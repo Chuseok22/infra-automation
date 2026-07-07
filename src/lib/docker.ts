@@ -2,10 +2,15 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { CliError } from './errors.js';
 import { logger } from './logger.js';
+import { isValidExtensionName } from './validators.js';
 import type { ComposeCommand } from './types.js';
 
+// 데몬 감지/상태 조회처럼 즉시 응답해야 하는 호출에만 적용한다.
+// runComposeUp(이미지 빌드/pull 포함)은 정상적으로 수 분이 걸릴 수 있어 별도 타임아웃을 두지 않는다.
+const QUICK_COMMAND_TIMEOUT_MS = 30_000;
+
 export function detectDockerCompose(): ComposeCommand {
-  const dockerCheck = spawnSync('docker', ['info'], { stdio: 'ignore' });
+  const dockerCheck = spawnSync('docker', ['info'], { stdio: 'ignore', timeout: QUICK_COMMAND_TIMEOUT_MS });
   if (dockerCheck.error && (dockerCheck.error as NodeJS.ErrnoException).code === 'ENOENT') {
     throw new CliError('docker 명령어를 찾을 수 없습니다. 먼저 설치 후 다시 실행하세요.');
   }
@@ -15,12 +20,18 @@ export function detectDockerCompose(): ComposeCommand {
     );
   }
 
-  const v2Check = spawnSync('docker', ['compose', 'version'], { stdio: 'ignore' });
+  const v2Check = spawnSync('docker', ['compose', 'version'], {
+    stdio: 'ignore',
+    timeout: QUICK_COMMAND_TIMEOUT_MS,
+  });
   if (!v2Check.error && v2Check.status === 0) {
     return ['docker', 'compose'];
   }
 
-  const v1Check = spawnSync('docker-compose', ['version'], { stdio: 'ignore' });
+  const v1Check = spawnSync('docker-compose', ['version'], {
+    stdio: 'ignore',
+    timeout: QUICK_COMMAND_TIMEOUT_MS,
+  });
   if (!v1Check.error && v1Check.status === 0) {
     return ['docker-compose'];
   }
@@ -29,7 +40,10 @@ export function detectDockerCompose(): ComposeCommand {
 }
 
 export function containerExists(name: string): boolean {
-  const result = spawnSync('docker', ['ps', '-a', '--format', '{{.Names}}'], { encoding: 'utf8' });
+  const result = spawnSync('docker', ['ps', '-a', '--format', '{{.Names}}'], {
+    encoding: 'utf8',
+    timeout: QUICK_COMMAND_TIMEOUT_MS,
+  });
   if (result.error || result.status !== 0) {
     return false;
   }
@@ -62,7 +76,7 @@ export async function waitForContainerHealthy(
       'inspect',
       '--format={{if .State.Health}}{{.State.Health.Status}}{{else}}no-healthcheck:{{.State.Status}}{{end}}',
       containerName,
-    ], { encoding: 'utf8' });
+    ], { encoding: 'utf8', timeout: QUICK_COMMAND_TIMEOUT_MS });
 
     if (result.error || result.status !== 0) {
       throw new CliError(`${containerName} 컨테이너 상태 확인에 실패했습니다.`);
@@ -98,6 +112,12 @@ export function createPostgresExtension(
   password: string,
   extensionName: string,
 ): void {
+  // 호출부(maybeCreatePostgresExtensions)가 이미 검증하지만, 이 함수가 검증 없이 단독 호출되는
+  // 경로가 생기더라도 SQL 인젝션으로 이어지지 않도록 여기서도 다시 한번 방어한다.
+  if (!isValidExtensionName(extensionName)) {
+    throw new CliError(`유효하지 않은 extension 이름입니다: ${extensionName}`);
+  }
+
   const result = spawnSync(
     'docker',
     [

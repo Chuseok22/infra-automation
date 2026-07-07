@@ -52,6 +52,18 @@ describe('detectDockerCompose', () => {
     mockedSpawnSync.mockReturnValue({ status: null, error: enoent } as any);
     expect(() => detectDockerCompose()).toThrow('docker 명령어를 찾을 수 없습니다. 먼저 설치 후 다시 실행하세요.');
   });
+
+  it('bounds the docker info check with a timeout so a hung daemon cannot block forever', () => {
+    mockedSpawnSync.mockImplementation((command, args) => {
+      if (command === 'docker' && args?.[0] === 'info') return { status: 0, error: undefined } as any;
+      if (command === 'docker' && args?.[0] === 'compose') return { status: 0, error: undefined } as any;
+      return { status: 1, error: undefined } as any;
+    });
+
+    detectDockerCompose();
+
+    expect(mockedSpawnSync).toHaveBeenCalledWith('docker', ['info'], expect.objectContaining({ timeout: 30_000 }));
+  });
 });
 
 describe('containerExists', () => {
@@ -146,5 +158,12 @@ describe('createPostgresExtension', () => {
   it('throws a CliError when psql fails', () => {
     mockedSpawnSync.mockReturnValue({ status: 1, error: undefined } as any);
     expect(() => createPostgresExtension('postgres', 'root', 'postgres', 'secret', 'vector')).toThrow(CliError);
+  });
+
+  it('rejects a malicious extension name without ever invoking docker exec', () => {
+    expect(() =>
+      createPostgresExtension('postgres', 'root', 'postgres', 'secret', 'vector"; DROP TABLE users; --'),
+    ).toThrow(CliError);
+    expect(mockedSpawnSync).not.toHaveBeenCalled();
   });
 });
