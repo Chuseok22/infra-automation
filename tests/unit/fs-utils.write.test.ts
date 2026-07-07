@@ -72,7 +72,10 @@ describe('writeFileWithConfirmation', () => {
     fs.writeFileSync(target, 'original');
     mockedConfirm.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
-    await writeFileWithConfirmation(target, 'content-d');
+    const created = await writeFileWithConfirmation(target, 'content-d');
+
+    expect(created).toBe(true);
+    expect(fs.readFileSync(target, 'utf8')).toBe('content-d');
 
     const backupFiles = fs.readdirSync(tmpDir).filter((name) => name.includes('.bak.'));
     expect(backupFiles).toHaveLength(0);
