@@ -94,7 +94,7 @@ describe('maybeCreatePostgresExtensions', () => {
 
   it('creates every valid extension from the comma-separated list and skips invalid ones', async () => {
     mockedAskYesNo.mockResolvedValueOnce(true);
-    mockedAskRequiredText.mockResolvedValueOnce('vector,postgis,1invalid');
+    mockedAskRequiredText.mockResolvedValueOnce('vector,1invalid,postgis');
     mockedWaitForHealthy.mockResolvedValue(undefined);
 
     await maybeCreatePostgresExtensions(config);
