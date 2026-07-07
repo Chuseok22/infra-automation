@@ -98,6 +98,17 @@ describe('runDockerDbCommand', () => {
     expect(mockedMaybeCreatePostgresExtensions).not.toHaveBeenCalled();
   });
 
+  it('does not offer postgres extension creation when the user declines to run containers even though postgres was selected', async () => {
+    mockedSelectDatabases.mockResolvedValue({ postgres: true, mongodb: false, redis: false });
+    mockedCollectPostgresInputs.mockResolvedValue(postgresConfig);
+    mockedAskYesNo.mockResolvedValue(false);
+
+    await runDockerDbCommand();
+
+    expect(mockedRunComposeUp).not.toHaveBeenCalled();
+    expect(mockedMaybeCreatePostgresExtensions).not.toHaveBeenCalled();
+  });
+
   it('runs mongodb and redis without --build', async () => {
     mockedSelectDatabases.mockResolvedValue({ postgres: false, mongodb: true, redis: true });
     mockedCollectMongoInputs.mockResolvedValue({
