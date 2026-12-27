@@ -135,6 +135,14 @@ describe('assertNoComposeConflicts', () => {
 });
 
 describe('runComposeUp', () => {
+  beforeEach(() => {
+    vi.stubEnv('COMPOSE_PROJECT_NAME', '');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('passes --build only when requested', () => {
     mockedSpawnSync.mockReturnValue({ status: 0, error: undefined } as any);
 
@@ -142,7 +150,7 @@ describe('runComposeUp', () => {
 
     expect(mockedSpawnSync).toHaveBeenCalledWith(
       'docker',
-      ['compose', 'up', '-d', '--build'],
+      ['compose', '-p', 'postgres', 'up', '-d', '--build'],
       { cwd: '/tmp/postgres', stdio: 'inherit' },
     );
   });
@@ -154,7 +162,7 @@ describe('runComposeUp', () => {
 
     expect(mockedSpawnSync).toHaveBeenCalledWith(
       'docker',
-      ['compose', 'up', '-d'],
+      ['compose', '-p', 'redis', 'up', '-d'],
       { cwd: '/tmp/redis', stdio: 'inherit' },
     );
   });

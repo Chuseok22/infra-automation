@@ -53,9 +53,14 @@ export function containerExists(name: string): boolean {
     .includes(name);
 }
 
+// 충돌 검사와 실제 실행이 같은 프로젝트를 보도록 이름을 한곳에서 정한다.
+// 실행할 때 -p로 넘기므로 폴더의 .env에 있는 COMPOSE_PROJECT_NAME은 쓰이지 않는다.
+function resolveComposeProjectName(serviceName: string): string {
+  return process.env.COMPOSE_PROJECT_NAME || serviceName;
+}
+
 function findComposeContainers(serviceName: string): string[] {
-  // compose는 COMPOSE_PROJECT_NAME이 없으면 compose 파일이 있는 폴더명(= 서비스명)을 프로젝트명으로 쓴다.
-  const projectName = process.env.COMPOSE_PROJECT_NAME || serviceName;
+  const projectName = resolveComposeProjectName(serviceName);
   const result = spawnSync(
     'docker',
     [
@@ -88,7 +93,7 @@ export function runComposeUp(composeCommand: ComposeCommand, cwd: string, build:
   logger.section(`${path.basename(cwd)} 컨테이너 실행`);
 
   const [command, ...baseArgs] = composeCommand;
-  const args = [...baseArgs, 'up', '-d', ...(build ? ['--build'] : [])];
+  const args = [...baseArgs, '-p', resolveComposeProjectName(path.basename(cwd)), 'up', '-d', ...(build ? ['--build'] : [])];
   const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
   if (result.error || result.status !== 0) {
     throw new CliError(`컨테이너 실행에 실패했습니다: ${cwd}`);

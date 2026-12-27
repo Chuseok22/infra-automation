@@ -20,6 +20,8 @@ async function waitForRedisPong(containerName: string, password: string, attempt
   throw new Error(`Redis container ${containerName} never responded with PONG`);
 }
 
+// CI에서는 이미지를 새로 받으므로 기본 제한 시간(5초)으로는 부족하다.
+const TEST_TIMEOUT_MS = 240_000;
 const dockerAvailable = isDockerAvailable();
 
 describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
@@ -50,7 +52,7 @@ describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
     }
   });
 
-  it('generates a compose file and starts a working Redis container', async () => {
+  it('generates a compose file and starts a working Redis container, then refuses to replace it', async () => {
     const result = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [
       { waitFor: '설치할 DB', answer: 'redis' },
       { waitFor: 'Redis password', answer: '' },
@@ -69,18 +71,16 @@ describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
     expect(fs.readFileSync(composePath, 'utf8')).toContain(`container_name: ${containerName}`);
 
     await expect(waitForRedisPong(containerName, 'redis_password')).resolves.toBe('PONG');
-  });
 
-  it('refuses to run again and leaves the existing container untouched', async () => {
     const containerId = () =>
       spawnSync('docker', ['inspect', '-f', '{{.Id}} {{.State.Status}}', containerName], { encoding: 'utf8' }).stdout;
     const before = containerId();
     expect(before).toContain('running');
 
-    const result = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [{ waitFor: '설치할 DB', answer: 'redis' }]);
+    const rerun = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [{ waitFor: '설치할 DB', answer: 'redis' }]);
 
-    expect(result.code).toBe(1);
-    expect(result.stdout + result.stderr).toContain(containerName);
+    expect(rerun.code).toBe(1);
+    expect(rerun.stdout + rerun.stderr).toContain(containerName);
     expect(containerId()).toBe(before);
-  });
+  }, TEST_TIMEOUT_MS);
 });
