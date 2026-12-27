@@ -186,7 +186,7 @@ describe('runDockerDbCommand', () => {
     expect(mockedRunComposeUp).toHaveBeenCalledTimes(2);
     expect(mockedMaybeCreatePostgresExtensions).not.toHaveBeenCalled();
     expect(printed).not.toContain('5999');
-    expect(printed).toContain('기존 설정을 유지했습니다');
+    expect(printed).toContain('기존 docker-compose.yml을 유지했습니다');
     expect(printed).toMatch(/docker-compose[\\/]postgres[\\/]docker-compose\.yml/);
     expect(printed).toContain('6999');
   });

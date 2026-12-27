@@ -159,7 +159,7 @@ export function printSummary(input: SummaryInput): void {
 
   for (const serviceName of input.keptServices ?? []) {
     logger.info('');
-    logger.info(`${serviceName}: 기존 설정을 유지했습니다. 이번에 입력한 값은 적용되지 않았습니다.`);
+    logger.info(`${serviceName}: 기존 docker-compose.yml을 유지했습니다. 이번에 입력한 값은 적용되지 않았습니다.`);
     logger.info(`- compose: ${path.join(DOCKER_COMPOSE_ROOT, serviceName, 'docker-compose.yml')}`);
   }
 
