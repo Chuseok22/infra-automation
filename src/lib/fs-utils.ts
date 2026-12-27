@@ -23,6 +23,10 @@ export function ensureDirectories(selection: DbSelection): void {
     mkdirSync(path.join(DOCKER_COMPOSE_ROOT, 'redis'), { recursive: true });
     mkdirSync(path.join(VOLUME_ROOT, 'redis'), { recursive: true });
   }
+  if (selection.rabbitmq) {
+    mkdirSync(path.join(DOCKER_COMPOSE_ROOT, 'rabbitmq'), { recursive: true });
+    mkdirSync(path.join(VOLUME_ROOT, 'rabbitmq'), { recursive: true });
+  }
 }
 
 export function backupTimestamp(date: Date = new Date()): string {

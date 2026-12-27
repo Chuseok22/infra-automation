@@ -1,76 +1,10 @@
 // tests/integration/docker-db.redis.test.ts
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
-
-function isDockerAvailable(): boolean {
-  // Windows/일부 macOS hosted 러너는 docker CLI 자체는 설치돼 있어도 Linux 컨테이너를
-  // 실행하지 못한다(OSType이 "windows"). OSType까지 확인해야 실제로 이 테스트를 돌릴 수
-  // 있는 환경인지 안전하게 판단할 수 있다.
-  const result = spawnSync('docker', ['info', '--format', '{{.OSType}}'], { encoding: 'utf8' });
-  return !result.error && result.status === 0 && result.stdout.trim() === 'linux';
-}
-
-function findFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.listen(0, '0.0.0.0', () => {
-      const port = (server.address() as net.AddressInfo).port;
-      server.close((error) => (error ? reject(error) : resolve(port)));
-    });
-  });
-}
-
-interface PromptStep {
-  waitFor: string;
-  answer: string;
-}
-
-interface CliRunResult {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
-
-function runInteractiveCli(cliPath: string, args: string[], env: NodeJS.ProcessEnv, steps: PromptStep[]): Promise<CliRunResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn('node', [cliPath, ...args], { env });
-    let stdout = '';
-    let stderr = '';
-    let stepIndex = 0;
-
-    const timeoutId = setTimeout(() => {
-      child.kill();
-      reject(new Error(`CLI timed out waiting for prompt: ${steps[stepIndex]?.waitFor ?? '(none left)'}`));
-    }, 120_000);
-
-    const tryAdvance = () => {
-      while (stepIndex < steps.length && stdout.includes(steps[stepIndex].waitFor)) {
-        child.stdin.write(`${steps[stepIndex].answer}\n`);
-        stepIndex += 1;
-      }
-    };
-
-    child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString();
-      tryAdvance();
-    });
-    child.stderr.on('data', (chunk: Buffer) => {
-      stderr += chunk.toString();
-    });
-    child.on('error', (error) => {
-      clearTimeout(timeoutId);
-      reject(error);
-    });
-    child.on('close', (code) => {
-      clearTimeout(timeoutId);
-      resolve({ code, stdout, stderr });
-    });
-  });
-}
+import { findFreePort, isDockerAvailable, runInteractiveCli } from './helpers.js';
 
 async function waitForRedisPong(containerName: string, password: string, attempts = 15, intervalMs = 1000): Promise<string> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -91,15 +25,20 @@ const dockerAvailable = isDockerAvailable();
 describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
   let tmpHome: string;
   let redisPort: number;
+  let cliEnv: NodeJS.ProcessEnv;
   const containerName = `infra-automation-test-redis-${process.pid}`;
+  const cliPath = path.join(process.cwd(), 'dist', 'index.js');
 
   beforeAll(async () => {
     tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'infra-automation-home-'));
     redisPort = await findFreePort();
+    // 프로젝트명을 지정하지 않으면 폴더명(redis)이 쓰여, 개발 PC에서 실행 중인 redis 컨테이너와 충돌한다.
+    cliEnv = { ...process.env, HOME: tmpHome, USERPROFILE: tmpHome, COMPOSE_PROJECT_NAME: containerName };
   });
 
   afterAll(() => {
     spawnSync('docker', ['rm', '-f', containerName], { stdio: 'ignore' });
+    spawnSync('docker', ['network', 'rm', `${containerName}_default`], { stdio: 'ignore' });
     if (tmpHome) {
       try {
         fs.rmSync(tmpHome, { recursive: true, force: true });
@@ -112,9 +51,7 @@ describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
   });
 
   it('generates a compose file and starts a working Redis container', async () => {
-    const cliPath = path.join(process.cwd(), 'dist', 'index.js');
-
-    const result = await runInteractiveCli(cliPath, ['docker-db'], { ...process.env, HOME: tmpHome, USERPROFILE: tmpHome }, [
+    const result = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [
       { waitFor: '설치할 DB', answer: 'redis' },
       { waitFor: 'Redis password', answer: '' },
       { waitFor: 'Redis host port', answer: String(redisPort) },
@@ -132,5 +69,18 @@ describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
     expect(fs.readFileSync(composePath, 'utf8')).toContain(`container_name: ${containerName}`);
 
     await expect(waitForRedisPong(containerName, 'redis_password')).resolves.toBe('PONG');
+  });
+
+  it('refuses to run again and leaves the existing container untouched', async () => {
+    const containerId = () =>
+      spawnSync('docker', ['inspect', '-f', '{{.Id}} {{.State.Status}}', containerName], { encoding: 'utf8' }).stdout;
+    const before = containerId();
+    expect(before).toContain('running');
+
+    const result = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [{ waitFor: '설치할 DB', answer: 'redis' }]);
+
+    expect(result.code).toBe(1);
+    expect(result.stdout + result.stderr).toContain(containerName);
+    expect(containerId()).toBe(before);
   });
 });

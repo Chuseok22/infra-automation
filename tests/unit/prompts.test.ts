@@ -39,17 +39,22 @@ beforeEach(() => {
 describe('selectDatabases', () => {
   it('selects every database when the user picks "all"', async () => {
     mockedInput.mockResolvedValue('all');
-    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: true, redis: true });
+    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: true, redis: true, rabbitmq: true });
   });
 
   it('selects only the databases named in a comma-separated list', async () => {
     mockedInput.mockResolvedValue('postgres,redis');
-    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: false, redis: true });
+    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: false, redis: true, rabbitmq: false });
+  });
+
+  it('selects only rabbitmq when it is the only name given', async () => {
+    mockedInput.mockResolvedValue('rabbitmq');
+    await expect(selectDatabases()).resolves.toEqual({ postgres: false, mongodb: false, redis: false, rabbitmq: true });
   });
 
   it('falls back to "all" when the input is empty', async () => {
     mockedInput.mockResolvedValue('');
-    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: true, redis: true });
+    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: true, redis: true, rabbitmq: true });
   });
 
   it('throws a CliError when no recognized database is selected', async () => {

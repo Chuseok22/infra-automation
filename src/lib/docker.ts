@@ -53,6 +53,37 @@ export function containerExists(name: string): boolean {
     .includes(name);
 }
 
+function findComposeContainers(serviceName: string): string[] {
+  // compose는 COMPOSE_PROJECT_NAME이 없으면 compose 파일이 있는 폴더명(= 서비스명)을 프로젝트명으로 쓴다.
+  const projectName = process.env.COMPOSE_PROJECT_NAME || serviceName;
+  const result = spawnSync(
+    'docker',
+    [
+      'ps', '-a',
+      '--filter', `label=com.docker.compose.project=${projectName}`,
+      '--filter', `label=com.docker.compose.service=${serviceName}`,
+      '--format', '{{.Names}} ({{.Label "com.docker.compose.project.working_dir"}})',
+    ],
+    { encoding: 'utf8', timeout: QUICK_COMMAND_TIMEOUT_MS },
+  );
+  if (result.error || result.status !== 0) {
+    throw new CliError(`기존 ${serviceName} 컨테이너를 확인하지 못해 중단합니다.`);
+  }
+  return result.stdout.split('\n').map((entry) => entry.trim()).filter(Boolean);
+}
+
+// compose는 프로젝트명과 서비스명이 같으면 다른 폴더에서 만든 컨테이너도 교체한다.
+// container_name을 다르게 입력해도 막을 수 없으므로 실행 전에 확인한다.
+export function assertNoComposeConflicts(serviceNames: string[]): void {
+  const conflicts = serviceNames.flatMap(findComposeContainers);
+  if (conflicts.length > 0) {
+    throw new CliError(
+      `계속하면 기존 컨테이너가 교체될 수 있어 중단합니다.\n${conflicts.map((entry) => `- ${entry}`).join('\n')}\n` +
+        '이 항목을 빼고 다시 실행하거나, 데이터 보관 위치를 확인한 뒤 기존 컨테이너를 직접 정리하세요.',
+    );
+  }
+}
+
 export function runComposeUp(composeCommand: ComposeCommand, cwd: string, build: boolean): void {
   logger.section(`${path.basename(cwd)} 컨테이너 실행`);
 

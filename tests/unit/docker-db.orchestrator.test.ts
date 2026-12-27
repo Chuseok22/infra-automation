@@ -17,8 +17,13 @@ vi.mock('../../src/commands/docker-db/redis.js', () => ({
   collectRedisInputs: vi.fn(),
   writeRedisCompose: vi.fn(),
 }));
+vi.mock('../../src/commands/docker-db/rabbitmq.js', () => ({
+  collectRabbitmqInputs: vi.fn(),
+  writeRabbitmqFiles: vi.fn(),
+}));
 vi.mock('../../src/lib/docker.js', () => ({
   detectDockerCompose: vi.fn(),
+  assertNoComposeConflicts: vi.fn(),
   runComposeUp: vi.fn(),
 }));
 vi.mock('../../src/lib/fs-utils.js', () => ({
@@ -36,7 +41,8 @@ import {
 } from '../../src/commands/docker-db/postgres.js';
 import { collectMongoInputs, writeMongoCompose } from '../../src/commands/docker-db/mongodb.js';
 import { collectRedisInputs, writeRedisCompose } from '../../src/commands/docker-db/redis.js';
-import { detectDockerCompose, runComposeUp } from '../../src/lib/docker.js';
+import { collectRabbitmqInputs, writeRabbitmqFiles } from '../../src/commands/docker-db/rabbitmq.js';
+import { assertNoComposeConflicts, detectDockerCompose, runComposeUp } from '../../src/lib/docker.js';
 import { ensureDirectories } from '../../src/lib/fs-utils.js';
 import { runDockerDbCommand } from '../../src/commands/docker-db/index.js';
 
@@ -64,14 +70,28 @@ beforeEach(() => {
 });
 
 describe('runDockerDbCommand', () => {
+  it('stops before creating or asking anything when an existing container would be replaced', async () => {
+    mockedSelectDatabases.mockResolvedValue({ postgres: false, mongodb: false, redis: true, rabbitmq: true });
+    vi.mocked(assertNoComposeConflicts).mockImplementationOnce(() => {
+      throw new Error('conflict');
+    });
+
+    await expect(runDockerDbCommand()).rejects.toThrow('conflict');
+
+    expect(vi.mocked(assertNoComposeConflicts)).toHaveBeenCalledWith(['redis', 'rabbitmq']);
+    expect(mockedEnsureDirectories).not.toHaveBeenCalled();
+    expect(mockedCollectRedisInputs).not.toHaveBeenCalled();
+    expect(mockedRunComposeUp).not.toHaveBeenCalled();
+  });
+
   it('runs only the postgres flow (with --build) when postgres alone is selected', async () => {
-    mockedSelectDatabases.mockResolvedValue({ postgres: true, mongodb: false, redis: false });
+    mockedSelectDatabases.mockResolvedValue({ postgres: true, mongodb: false, redis: false, rabbitmq: false });
     mockedCollectPostgresInputs.mockResolvedValue(postgresConfig);
     mockedAskYesNo.mockResolvedValue(true);
 
     await runDockerDbCommand();
 
-    expect(mockedEnsureDirectories).toHaveBeenCalledWith({ postgres: true, mongodb: false, redis: false });
+    expect(mockedEnsureDirectories).toHaveBeenCalledWith({ postgres: true, mongodb: false, redis: false, rabbitmq: false });
     expect(mockedWritePostgresFiles).toHaveBeenCalledWith(postgresConfig);
     expect(mockedCollectMongoInputs).not.toHaveBeenCalled();
     expect(mockedCollectRedisInputs).not.toHaveBeenCalled();
@@ -85,7 +105,7 @@ describe('runDockerDbCommand', () => {
   });
 
   it('skips docker compose up and extension creation when the user declines to run containers', async () => {
-    mockedSelectDatabases.mockResolvedValue({ postgres: false, mongodb: false, redis: true });
+    mockedSelectDatabases.mockResolvedValue({ postgres: false, mongodb: false, redis: true, rabbitmq: false });
     mockedCollectRedisInputs.mockResolvedValue({
       password: 'redis_password', hostPort: 6379, imageName: 'redis:8.0-alpine',
       containerName: 'redis', bindMode: 'local', aofEnabled: true,
@@ -99,7 +119,7 @@ describe('runDockerDbCommand', () => {
   });
 
   it('does not offer postgres extension creation when the user declines to run containers even though postgres was selected', async () => {
-    mockedSelectDatabases.mockResolvedValue({ postgres: true, mongodb: false, redis: false });
+    mockedSelectDatabases.mockResolvedValue({ postgres: true, mongodb: false, redis: false, rabbitmq: false });
     mockedCollectPostgresInputs.mockResolvedValue(postgresConfig);
     mockedAskYesNo.mockResolvedValue(false);
 
@@ -110,7 +130,7 @@ describe('runDockerDbCommand', () => {
   });
 
   it('runs mongodb and redis without --build', async () => {
-    mockedSelectDatabases.mockResolvedValue({ postgres: false, mongodb: true, redis: true });
+    mockedSelectDatabases.mockResolvedValue({ postgres: false, mongodb: true, redis: true, rabbitmq: false });
     mockedCollectMongoInputs.mockResolvedValue({
       rootUsername: 'root', rootPassword: 'mongodb_password', hostPort: 27017,
       imageName: 'mongo:8.0', containerName: 'mongodb',
@@ -126,5 +146,21 @@ describe('runDockerDbCommand', () => {
     expect(mockedRunComposeUp).toHaveBeenCalledTimes(2);
     expect(mockedRunComposeUp).toHaveBeenCalledWith(['docker', 'compose'], expect.stringContaining('mongodb'), false);
     expect(mockedRunComposeUp).toHaveBeenCalledWith(['docker', 'compose'], expect.stringContaining('redis'), false);
+  });
+
+  it('writes the rabbitmq files and runs it without --build', async () => {
+    const rabbitmqConfig = {
+      user: 'root', password: 'rabbitmq_password', amqpPort: 5672, managementPort: 15672,
+      imageName: 'rabbitmq:3.13-management-alpine', containerName: 'rabbitmq',
+    };
+    mockedSelectDatabases.mockResolvedValue({ postgres: false, mongodb: false, redis: false, rabbitmq: true });
+    vi.mocked(collectRabbitmqInputs).mockResolvedValue(rabbitmqConfig);
+    mockedAskYesNo.mockResolvedValue(true);
+
+    await runDockerDbCommand();
+
+    expect(vi.mocked(writeRabbitmqFiles)).toHaveBeenCalledWith(rabbitmqConfig);
+    expect(mockedRunComposeUp).toHaveBeenCalledTimes(1);
+    expect(mockedRunComposeUp).toHaveBeenCalledWith(['docker', 'compose'], expect.stringContaining('rabbitmq'), false);
   });
 });
