@@ -10,7 +10,7 @@ program.name('infra-automation').description('인프라 자동화 CLI');
 
 program
   .command('docker-db')
-  .description('PostgreSQL/MongoDB/Redis Docker 컨테이너 자동 세팅')
+  .description('PostgreSQL/MongoDB/Redis/RabbitMQ Docker 컨테이너 자동 세팅')
   .action(async () => {
     await runDockerDbCommand();
   });

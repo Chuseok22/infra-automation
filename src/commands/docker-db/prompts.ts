@@ -8,7 +8,7 @@ import type { DbSelection } from '../../lib/types.js';
 
 export async function selectDatabases(): Promise<DbSelection> {
   logger.section('설치 대상 선택');
-  logger.info('선택 가능 값: all, postgres, mongodb, redis');
+  logger.info('선택 가능 값: all, postgres, mongodb, redis, rabbitmq');
   logger.info('여러 개는 comma로 구분할 수 있습니다. 예: postgres,redis');
 
   const raw = await input({ message: '설치할 DB', default: 'all' });
@@ -16,16 +16,17 @@ export async function selectDatabases(): Promise<DbSelection> {
   const tokens = normalized.split(',').filter(Boolean);
 
   if (tokens.includes('all')) {
-    return { postgres: true, mongodb: true, redis: true };
+    return { postgres: true, mongodb: true, redis: true, rabbitmq: true };
   }
 
   const selection: DbSelection = {
     postgres: tokens.includes('postgres'),
     mongodb: tokens.includes('mongodb'),
     redis: tokens.includes('redis'),
+    rabbitmq: tokens.includes('rabbitmq'),
   };
 
-  if (!selection.postgres && !selection.mongodb && !selection.redis) {
+  if (!selection.postgres && !selection.mongodb && !selection.redis && !selection.rabbitmq) {
     throw new CliError('설치할 DB 선택값이 올바르지 않습니다.');
   }
 

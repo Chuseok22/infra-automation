@@ -53,11 +53,47 @@ export function containerExists(name: string): boolean {
     .includes(name);
 }
 
+// 충돌 검사와 실제 실행이 같은 프로젝트를 보도록 이름을 한곳에서 정한다.
+// 실행할 때 -p로 넘기므로 폴더의 .env에 있는 COMPOSE_PROJECT_NAME은 쓰이지 않는다.
+function resolveComposeProjectName(serviceName: string): string {
+  return process.env.COMPOSE_PROJECT_NAME || serviceName;
+}
+
+function findComposeContainers(serviceName: string): string[] {
+  const projectName = resolveComposeProjectName(serviceName);
+  const result = spawnSync(
+    'docker',
+    [
+      'ps', '-a',
+      '--filter', `label=com.docker.compose.project=${projectName}`,
+      '--filter', `label=com.docker.compose.service=${serviceName}`,
+      '--format', '{{.Names}} ({{.Label "com.docker.compose.project.working_dir"}})',
+    ],
+    { encoding: 'utf8', timeout: QUICK_COMMAND_TIMEOUT_MS },
+  );
+  if (result.error || result.status !== 0) {
+    throw new CliError(`기존 ${serviceName} 컨테이너를 확인하지 못해 중단합니다.`);
+  }
+  return result.stdout.split('\n').map((entry) => entry.trim()).filter(Boolean);
+}
+
+// compose는 프로젝트명과 서비스명이 같으면 다른 폴더에서 만든 컨테이너도 교체한다.
+// container_name을 다르게 입력해도 막을 수 없으므로 실행 전에 확인한다.
+export function assertNoComposeConflicts(serviceNames: string[]): void {
+  const conflicts = serviceNames.flatMap(findComposeContainers);
+  if (conflicts.length > 0) {
+    throw new CliError(
+      `계속하면 기존 컨테이너가 교체될 수 있어 중단합니다.\n${conflicts.map((entry) => `- ${entry}`).join('\n')}\n` +
+        '이 항목을 빼고 다시 실행하거나, 데이터 보관 위치를 확인한 뒤 기존 컨테이너를 직접 정리하세요.',
+    );
+  }
+}
+
 export function runComposeUp(composeCommand: ComposeCommand, cwd: string, build: boolean): void {
   logger.section(`${path.basename(cwd)} 컨테이너 실행`);
 
   const [command, ...baseArgs] = composeCommand;
-  const args = [...baseArgs, 'up', '-d', ...(build ? ['--build'] : [])];
+  const args = [...baseArgs, '-p', resolveComposeProjectName(path.basename(cwd)), 'up', '-d', ...(build ? ['--build'] : [])];
   const result = spawnSync(command, args, { cwd, stdio: 'inherit' });
   if (result.error || result.status !== 0) {
     throw new CliError(`컨테이너 실행에 실패했습니다: ${cwd}`);

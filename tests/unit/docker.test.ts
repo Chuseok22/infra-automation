@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('node:child_process', () => ({
   spawnSync: vi.fn(),
@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import {
   detectDockerCompose,
   containerExists,
+  assertNoComposeConflicts,
   runComposeUp,
   waitForContainerHealthy,
   createPostgresExtension,
@@ -83,7 +84,65 @@ describe('containerExists', () => {
   });
 });
 
+describe('assertNoComposeConflicts', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('checks each service by compose project and service label', () => {
+    vi.stubEnv('COMPOSE_PROJECT_NAME', '');
+    mockedSpawnSync.mockReturnValue({ status: 0, error: undefined, stdout: '' } as any);
+
+    expect(() => assertNoComposeConflicts(['redis', 'rabbitmq'])).not.toThrow();
+
+    expect(mockedSpawnSync).toHaveBeenCalledTimes(2);
+    expect(mockedSpawnSync.mock.calls[1][1]).toEqual(
+      expect.arrayContaining([
+        'label=com.docker.compose.project=rabbitmq',
+        'label=com.docker.compose.service=rabbitmq',
+      ]),
+    );
+  });
+
+  it('uses COMPOSE_PROJECT_NAME when it is set, like docker compose does', () => {
+    vi.stubEnv('COMPOSE_PROJECT_NAME', 'custom');
+    mockedSpawnSync.mockReturnValue({ status: 0, error: undefined, stdout: '' } as any);
+
+    assertNoComposeConflicts(['redis']);
+
+    expect(mockedSpawnSync.mock.calls[0][1]).toEqual(
+      expect.arrayContaining(['label=com.docker.compose.project=custom', 'label=com.docker.compose.service=redis']),
+    );
+  });
+
+  it('throws a CliError naming every conflicting container and its folder', () => {
+    mockedSpawnSync
+      .mockReturnValueOnce({ status: 0, error: undefined, stdout: 'my-redis (/srv/redis)\n' } as any)
+      .mockReturnValueOnce({ status: 0, error: undefined, stdout: 'my-rabbit (/srv/rabbitmq)\n' } as any);
+
+    const run = () => assertNoComposeConflicts(['redis', 'rabbitmq']);
+    expect(run).toThrow(CliError);
+    mockedSpawnSync
+      .mockReturnValueOnce({ status: 0, error: undefined, stdout: 'my-redis (/srv/redis)\n' } as any)
+      .mockReturnValueOnce({ status: 0, error: undefined, stdout: 'my-rabbit (/srv/rabbitmq)\n' } as any);
+    expect(run).toThrow(/my-redis \(\/srv\/redis\)[\s\S]*my-rabbit \(\/srv\/rabbitmq\)/);
+  });
+
+  it('throws instead of continuing when docker cannot be queried', () => {
+    mockedSpawnSync.mockReturnValue({ status: 1, error: undefined, stdout: '' } as any);
+    expect(() => assertNoComposeConflicts(['redis'])).toThrow(CliError);
+  });
+});
+
 describe('runComposeUp', () => {
+  beforeEach(() => {
+    vi.stubEnv('COMPOSE_PROJECT_NAME', '');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('passes --build only when requested', () => {
     mockedSpawnSync.mockReturnValue({ status: 0, error: undefined } as any);
 
@@ -91,7 +150,7 @@ describe('runComposeUp', () => {
 
     expect(mockedSpawnSync).toHaveBeenCalledWith(
       'docker',
-      ['compose', 'up', '-d', '--build'],
+      ['compose', '-p', 'postgres', 'up', '-d', '--build'],
       { cwd: '/tmp/postgres', stdio: 'inherit' },
     );
   });
@@ -103,7 +162,7 @@ describe('runComposeUp', () => {
 
     expect(mockedSpawnSync).toHaveBeenCalledWith(
       'docker',
-      ['compose', 'up', '-d'],
+      ['compose', '-p', 'redis', 'up', '-d'],
       { cwd: '/tmp/redis', stdio: 'inherit' },
     );
   });

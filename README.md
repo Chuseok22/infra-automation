@@ -1,12 +1,13 @@
 # Infra Automation
 
-`infra-automation`은 외부 서버 또는 로컬 개발 환경에서 Docker 기반 데이터베이스 컨테이너를 빠르게 구성하기 위한 자동화 스크립트 저장소입니다.
+`infra-automation`은 외부 서버 또는 로컬 개발 환경에서 Docker 기반 데이터베이스/메시지 브로커 컨테이너를 빠르게 구성하기 위한 자동화 스크립트 저장소입니다.
 
-현재 제공하는 자동화는 다음 DB를 대상으로 합니다.
+현재 제공하는 자동화는 다음을 대상으로 합니다.
 
 - PostgreSQL
 - MongoDB
 - Redis
+- RabbitMQ
 
 이 스크립트는 실행 시 사용자에게 필요한 값을 입력받고, 사용자 홈 경로 아래에 `ContainerData` 디렉터리와 DB별 `docker-compose.yml` 파일을 자동 생성합니다. 설정 완료 후 선택에 따라 컨테이너 실행까지 진행합니다.
 
@@ -15,13 +16,14 @@
 ## 1. 주요 기능
 
 - 사용자 홈 경로에 `ContainerData` 자동 생성
-- PostgreSQL, MongoDB, Redis 설치 대상 선택 가능
+- PostgreSQL, MongoDB, Redis, RabbitMQ 설치 대상 선택 가능
 - 기본값은 전체 설치
 - DB별 username, password, database, port, image name, container name 입력 가능
 - Docker Compose v2 `docker compose` / v1 `docker-compose` 자동 감지
 - 기존 compose 파일 존재 시 덮어쓰기 여부 확인
 - 덮어쓰기 전 백업 여부 확인
 - 기존 container name 충돌 검사
+- 기존 Docker Compose 컨테이너가 교체될 상황이면 실행 전 중단
 - host port 충돌 검사
 - PostgreSQL custom image 자동 빌드
 - PostgreSQL `pgvector`, `PostGIS` 사용 가능 이미지 생성
@@ -30,6 +32,7 @@
 - Redis password 설정
 - Redis localhost-only 바인딩 기본값 제공
 - Redis AOF 영속성 설정 선택 가능
+- RabbitMQ 관리 UI 포함, STOMP/Web-STOMP 사용 여부 선택 가능
 
 ---
 
@@ -45,14 +48,18 @@
 │   │   └── Dockerfile
 │   ├── mongodb
 │   │   └── docker-compose.yml
-│   └── redis
-│       └── docker-compose.yml
+│   ├── redis
+│   │   └── docker-compose.yml
+│   └── rabbitmq
+│       ├── docker-compose.yml
+│       └── enabled_plugins      # STOMP 사용 시에만 생성
 └── volumes
     ├── postgres
     ├── mongodb
     │   ├── db
     │   └── configdb
-    └── redis
+    ├── redis
+    └── rabbitmq
 ```
 
 각 역할은 다음과 같습니다.
@@ -62,10 +69,12 @@
 | `~/ContainerData/docker-compose/postgres` | PostgreSQL 실행 설정 및 custom image Dockerfile |
 | `~/ContainerData/docker-compose/mongodb` | MongoDB 실행 설정 |
 | `~/ContainerData/docker-compose/redis` | Redis 실행 설정 |
+| `~/ContainerData/docker-compose/rabbitmq` | RabbitMQ 실행 설정 및 플러그인 목록 |
 | `~/ContainerData/volumes/postgres` | PostgreSQL 실제 데이터 저장소 |
 | `~/ContainerData/volumes/mongodb/db` | MongoDB 실제 데이터 저장소 |
 | `~/ContainerData/volumes/mongodb/configdb` | MongoDB 내부 config 데이터 저장소 |
 | `~/ContainerData/volumes/redis` | Redis AOF/RDB 데이터 저장소 |
+| `~/ContainerData/volumes/rabbitmq` | RabbitMQ 큐, 메시지, 계정 데이터 저장소 |
 
 ---
 
@@ -128,6 +137,7 @@ all
 postgres
 mongodb
 redis
+rabbitmq
 postgres,mongodb
 postgres,redis
 mongodb,redis
@@ -276,7 +286,42 @@ Redis 데이터는 아래 경로에 저장됩니다.
 
 ---
 
-## 9. 기존 파일 처리 방식
+## 9. RabbitMQ 설정
+
+RabbitMQ 선택 시 다음 값을 입력받습니다.
+
+| 항목 | 기본값 | 설명 |
+|---|---:|---|
+| username | `root` | 관리자 계정 |
+| password | `rabbitmq_password` | 관리자 비밀번호 |
+| AMQP host port | `5672` | 애플리케이션 접속 포트 |
+| 관리 UI host port | `15672` | 브라우저 관리 화면 포트 |
+| STOMP/Web-STOMP | `yes` | STOMP 플러그인 사용 여부 |
+| STOMP host port | `61613` | STOMP 사용 시에만 입력 |
+| Web-STOMP host port | `15674` | STOMP 사용 시에만 입력 |
+| image name | `rabbitmq:3.13-management-alpine` | RabbitMQ image |
+| container name | `rabbitmq` | 컨테이너 이름 |
+
+RabbitMQ 데이터는 아래 경로에 저장됩니다.
+
+```text
+~/ContainerData/volumes/rabbitmq
+```
+
+주의할 점:
+
+- RabbitMQ는 hostname별로 데이터 폴더를 구분합니다. compose의 `hostname: rabbitmq`를 바꾸거나 지우면 기존 큐와 메시지가 보이지 않습니다.
+- username과 password는 데이터 폴더가 비어 있는 첫 실행에만 적용됩니다. 이후 비밀번호는 관리 UI나 아래 명령으로 변경합니다.
+
+```bash
+docker exec -it rabbitmq rabbitmqctl change_password root {new_password}
+```
+
+- 재시작 후에도 메시지를 유지하려면 durable 큐에 persistent 메시지로 발행해야 합니다.
+
+---
+
+## 10. 기존 파일 처리 방식
 
 이미 대상 compose 파일이 존재하면 스크립트가 덮어쓰기 여부를 물어봅니다.
 
@@ -299,7 +344,21 @@ docker-compose.yml.bak.YYYYMMDD_HHMMSS
 
 ---
 
-## 10. 컨테이너 이름 충돌 처리
+## 11. 기존 컨테이너 충돌 처리
+
+### 같은 Compose 프로젝트
+
+Docker Compose는 폴더 이름과 서비스 이름이 같으면, 다른 위치에서 만든 컨테이너도 같은 것으로 보고 교체합니다.
+스크립트는 설치 대상을 선택한 직후 이런 컨테이너가 있는지 확인하고, 있으면 파일을 만들기 전에 중단합니다.
+
+```text
+ERROR: 계속하면 기존 컨테이너가 교체될 수 있어 중단합니다.
+- redis (/home/user/ContainerData/docker-compose/redis)
+```
+
+이미 설치된 항목을 빼고 선택하면 나머지는 그대로 설치할 수 있습니다.
+
+### 같은 컨테이너 이름
 
 입력한 `container_name`과 동일한 컨테이너가 이미 존재하면 스크립트는 즉시 중단됩니다.
 
@@ -320,7 +379,7 @@ docker rm {container_name}
 
 ---
 
-## 11. 포트 충돌 검사
+## 12. 포트 충돌 검사
 
 스크립트는 host port 입력 시 사용 중인 포트인지 검사합니다.
 
@@ -334,7 +393,7 @@ docker rm {container_name}
 
 ---
 
-## 12. 컨테이너 실행
+## 13. 컨테이너 실행
 
 파일 생성 후 컨테이너를 바로 실행할지 선택할 수 있습니다.
 
@@ -350,7 +409,7 @@ PostgreSQL은 Dockerfile 빌드가 필요하므로 아래와 같이 실행됩니
 docker compose up -d --build
 ```
 
-MongoDB와 Redis는 공식 이미지를 사용하므로 아래와 같이 실행됩니다.
+MongoDB, Redis, RabbitMQ는 공식 이미지를 사용하므로 아래와 같이 실행됩니다.
 
 ```bash
 docker compose up -d
@@ -358,7 +417,7 @@ docker compose up -d
 
 ---
 
-## 13. 수동 실행 명령어
+## 14. 수동 실행 명령어
 
 자동 실행을 건너뛴 경우 아래 명령어로 직접 실행할 수 있습니다.
 
@@ -383,11 +442,18 @@ cd ~/ContainerData/docker-compose/redis
 docker compose up -d
 ```
 
+### RabbitMQ
+
+```bash
+cd ~/ContainerData/docker-compose/rabbitmq
+docker compose up -d
+```
+
 Docker Compose v1 환경에서는 `docker compose` 대신 `docker-compose`를 사용합니다.
 
 ---
 
-## 14. 접속 확인
+## 15. 접속 확인
 
 ### PostgreSQL
 
@@ -439,9 +505,17 @@ docker exec -it redis redis-cli -a redis_password ping
 PONG
 ```
 
+### RabbitMQ
+
+```bash
+docker exec -it rabbitmq rabbitmq-diagnostics check_port_connectivity
+```
+
+관리 UI는 `http://localhost:15672`에서 접속합니다.
+
 ---
 
-## 15. 데이터 초기화
+## 16. 데이터 초기화
 
 컨테이너만 제거하려면 각 DB compose 폴더에서 다음 명령을 실행합니다.
 
@@ -483,11 +557,21 @@ mkdir -p ~/ContainerData/volumes/redis
 docker compose up -d
 ```
 
+### RabbitMQ 데이터 초기화
+
+```bash
+cd ~/ContainerData/docker-compose/rabbitmq
+docker compose down
+rm -rf ~/ContainerData/volumes/rabbitmq
+mkdir -p ~/ContainerData/volumes/rabbitmq
+docker compose up -d
+```
+
 > 데이터 삭제 명령은 되돌릴 수 없습니다. 실행 전에 반드시 필요한 데이터인지 확인해야 합니다.
 
 ---
 
-## 16. 보안 주의사항
+## 17. 보안 주의사항
 
 이 스크립트는 로컬 개발 환경 또는 개인 서버 초기 세팅 편의를 목적으로 합니다.
 
@@ -497,12 +581,13 @@ docker compose up -d
 - 생성된 `docker-compose.yml`에 비밀번호가 평문으로 저장됩니다.
 - 외부에 repository나 compose 파일을 공유할 경우 비밀번호가 노출될 수 있습니다.
 - Redis는 기본적으로 `127.0.0.1`에만 바인딩합니다.
+- RabbitMQ의 AMQP, 관리 UI, STOMP 포트는 모든 네트워크 인터페이스에 열립니다.
 - 외부 접근을 허용할 경우 방화벽, 보안 그룹, 네트워크 접근 제어를 별도로 설정해야 합니다.
 - 운영 환경에서 그대로 사용하려면 secret 관리, 백업 정책, 네트워크 접근 정책을 별도로 설계해야 합니다.
 
 ---
 
-## 17. 현재 설계 기준
+## 18. 현재 설계 기준
 
 이 자동화는 다음 기준으로 작성되었습니다.
 
@@ -511,11 +596,12 @@ docker compose up -d
 | 설치 위치 | 사용자 홈 경로의 `~/ContainerData` |
 | 스크립트 형태 | TypeScript 기반 npm CLI (`@chuseok22/infra-automation`) |
 | 실행 방식 | `npx @chuseok22/infra-automation docker-db` |
-| DB 구조 | PostgreSQL, MongoDB, Redis compose 분리 |
+| DB 구조 | PostgreSQL, MongoDB, Redis, RabbitMQ compose 분리 |
 | volume 관리 | DB별 bind mount 사용 |
 | PostgreSQL image | custom image build |
 | MongoDB image | official `mongo:8.0` |
 | Redis image | official `redis:8.0-alpine` |
+| RabbitMQ image | official `rabbitmq:3.13-management-alpine` |
 | Redis password | `redis-server --requirepass` |
 | Redis network | localhost-only 기본 |
 | 기존 파일 | 덮어쓰기 전 사용자 확인 |
@@ -525,7 +611,7 @@ docker compose up -d
 
 ---
 
-## 18. Repository 구조
+## 19. Repository 구조
 
 이 저장소는 `@chuseok22/infra-automation`이라는 단일 npm CLI 패키지로 관리되며, 기능은 서브커맨드로 구분됩니다.
 
@@ -550,7 +636,7 @@ npx @chuseok22/infra-automation server-init   # 추후 추가
 
 ---
 
-## 19. 라이선스
+## 20. 라이선스
 
 필요에 따라 repository에 라이선스를 추가할 수 있습니다.
 
