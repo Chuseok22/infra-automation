@@ -330,6 +330,8 @@ docker exec -it rabbitmq rabbitmqctl change_password root {new_password}
 이 파일을 덮어쓸까요? [y/N]:
 ```
 
+덮어쓰기를 거부하면 기존 파일을 그대로 사용하며, 이번에 입력한 값은 적용되지 않습니다. 완료 요약에도 기존 설정을 유지했다고 표시합니다.
+
 덮어쓰기를 선택하면 백업 여부를 추가로 물어봅니다.
 
 ```text

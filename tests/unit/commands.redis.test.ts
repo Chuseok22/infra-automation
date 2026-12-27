@@ -83,3 +83,10 @@ describe('writeRedisCompose', () => {
     expect(mockedWriteFile.mock.calls[0][0]).toContain(`${path.sep}redis${path.sep}docker-compose.yml`);
   });
 });
+
+describe('writeRedisCompose result', () => {
+  it.each([true, false])('reports whether the compose file was written (%s)', async (written) => {
+    mockedWriteFile.mockImplementation(async (file) => (file.endsWith('docker-compose.yml') ? written : !written));
+    await expect(writeRedisCompose({ password: 'p', hostPort: 6379, imageName: 'i', containerName: 'c', bindMode: 'local', aofEnabled: true })).resolves.toBe(written);
+  });
+});

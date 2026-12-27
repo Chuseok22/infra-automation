@@ -82,3 +82,10 @@ describe('writeRabbitmqFiles', () => {
     expect(mockedWriteFile.mock.calls.map((call) => call[0])).toEqual([path.join(directory, 'docker-compose.yml')]);
   });
 });
+
+describe('writeRabbitmqFiles result', () => {
+  it.each([true, false])('reports whether the compose file was written (%s)', async (written) => {
+    mockedWriteFile.mockImplementation(async (file) => (file.endsWith('docker-compose.yml') ? written : !written));
+    await expect(writeRabbitmqFiles({ ...baseConfig, stomp })).resolves.toBe(written);
+  });
+});

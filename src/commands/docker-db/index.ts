@@ -26,29 +26,38 @@ export async function runDockerDbCommand(): Promise<void> {
   ensureDirectories(selection);
 
   const selectedPorts = new Set<number>();
+  const keptServices = new Set<string>();
 
   let postgresConfig: PostgresConfig | undefined;
   if (selection.postgres) {
     postgresConfig = await collectPostgresInputs(selectedPorts);
-    await writePostgresFiles(postgresConfig);
+    if (!(await writePostgresFiles(postgresConfig))) {
+      keptServices.add('postgres');
+    }
   }
 
   let mongoConfig: MongoConfig | undefined;
   if (selection.mongodb) {
     mongoConfig = await collectMongoInputs(selectedPorts);
-    await writeMongoCompose(mongoConfig);
+    if (!(await writeMongoCompose(mongoConfig))) {
+      keptServices.add('mongodb');
+    }
   }
 
   let redisConfig: RedisConfig | undefined;
   if (selection.redis) {
     redisConfig = await collectRedisInputs(selectedPorts);
-    await writeRedisCompose(redisConfig);
+    if (!(await writeRedisCompose(redisConfig))) {
+      keptServices.add('redis');
+    }
   }
 
   let rabbitmqConfig: RabbitmqConfig | undefined;
   if (selection.rabbitmq) {
     rabbitmqConfig = await collectRabbitmqInputs(selectedPorts);
-    await writeRabbitmqFiles(rabbitmqConfig);
+    if (!(await writeRabbitmqFiles(rabbitmqConfig))) {
+      keptServices.add('rabbitmq');
+    }
   }
 
   const runContainers = await askYesNo('파일 생성 후 docker compose up -d까지 실행할까요?', true);
@@ -66,14 +75,21 @@ export async function runDockerDbCommand(): Promise<void> {
     if (rabbitmqConfig) {
       runComposeUp(composeCommand, path.join(DOCKER_COMPOSE_ROOT, 'rabbitmq'), false);
     }
-    if (postgresConfig) {
+    if (postgresConfig && !keptServices.has('postgres')) {
       await maybeCreatePostgresExtensions(postgresConfig);
     }
   } else {
     logger.info('컨테이너 자동 실행을 건너뜁니다.');
   }
 
-  printSummary({ postgresConfig, mongoConfig, redisConfig, rabbitmqConfig, composeCommand });
+  printSummary({
+    postgresConfig: keptServices.has('postgres') ? undefined : postgresConfig,
+    mongoConfig: keptServices.has('mongodb') ? undefined : mongoConfig,
+    redisConfig: keptServices.has('redis') ? undefined : redisConfig,
+    rabbitmqConfig: keptServices.has('rabbitmq') ? undefined : rabbitmqConfig,
+    keptServices: [...keptServices],
+    composeCommand,
+  });
 }
 
 interface SummaryInput {
@@ -81,6 +97,7 @@ interface SummaryInput {
   mongoConfig?: MongoConfig;
   redisConfig?: RedisConfig;
   rabbitmqConfig?: RabbitmqConfig;
+  keptServices?: string[];
   composeCommand: ComposeCommand;
 }
 
@@ -138,6 +155,12 @@ export function printSummary(input: SummaryInput): void {
       logger.info(`- Web-STOMP port: ${config.stomp.webStompPort}`);
     }
     logger.info(`- username: ${config.user}`);
+  }
+
+  for (const serviceName of input.keptServices ?? []) {
+    logger.info('');
+    logger.info(`${serviceName}: 기존 설정을 유지했습니다. 이번에 입력한 값은 적용되지 않았습니다.`);
+    logger.info(`- compose: ${path.join(DOCKER_COMPOSE_ROOT, serviceName, 'docker-compose.yml')}`);
   }
 
   logger.info('');

@@ -67,6 +67,10 @@ const postgresConfig = {
 beforeEach(() => {
   vi.clearAllMocks();
   mockedDetectDockerCompose.mockReturnValue(['docker', 'compose']);
+  mockedWritePostgresFiles.mockResolvedValue(true);
+  mockedWriteMongoCompose.mockResolvedValue(true);
+  mockedWriteRedisCompose.mockResolvedValue(true);
+  vi.mocked(writeRabbitmqFiles).mockResolvedValue(true);
 });
 
 describe('runDockerDbCommand', () => {
@@ -162,5 +166,28 @@ describe('runDockerDbCommand', () => {
     expect(vi.mocked(writeRabbitmqFiles)).toHaveBeenCalledWith(rabbitmqConfig);
     expect(mockedRunComposeUp).toHaveBeenCalledTimes(1);
     expect(mockedRunComposeUp).toHaveBeenCalledWith(['docker', 'compose'], expect.stringContaining('rabbitmq'), false);
+  });
+
+  it('runs the kept compose file but does not use or print the new inputs when overwriting is declined', async () => {
+    const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    mockedSelectDatabases.mockResolvedValue({ postgres: true, mongodb: false, redis: true, rabbitmq: false });
+    mockedCollectPostgresInputs.mockResolvedValue({ ...postgresConfig, hostPort: 5999 });
+    mockedWritePostgresFiles.mockResolvedValue(false);
+    mockedCollectRedisInputs.mockResolvedValue({
+      password: 'redis_password', hostPort: 6999, imageName: 'redis:8.0-alpine',
+      containerName: 'redis', bindMode: 'local', aofEnabled: true,
+    });
+    mockedAskYesNo.mockResolvedValue(true);
+
+    await runDockerDbCommand();
+    const printed = output.mock.calls.map((call) => call[0]).join('');
+    output.mockRestore();
+
+    expect(mockedRunComposeUp).toHaveBeenCalledTimes(2);
+    expect(mockedMaybeCreatePostgresExtensions).not.toHaveBeenCalled();
+    expect(printed).not.toContain('5999');
+    expect(printed).toContain('기존 설정을 유지했습니다');
+    expect(printed).toMatch(/docker-compose[\\/]postgres[\\/]docker-compose\.yml/);
+    expect(printed).toContain('6999');
   });
 });

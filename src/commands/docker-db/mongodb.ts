@@ -17,7 +17,8 @@ export async function collectMongoInputs(selectedPorts: Set<number>): Promise<Mo
   return { rootUsername, rootPassword, hostPort, imageName, containerName };
 }
 
-export async function writeMongoCompose(config: MongoConfig): Promise<void> {
+// compose 파일을 새로 썼으면 true, 사용자가 덮어쓰기를 거부해 기존 파일을 유지했으면 false
+export async function writeMongoCompose(config: MongoConfig): Promise<boolean> {
   const composePath = path.join(DOCKER_COMPOSE_ROOT, 'mongodb', 'docker-compose.yml');
-  await writeFileWithConfirmation(composePath, renderMongoCompose(config));
+  return writeFileWithConfirmation(composePath, renderMongoCompose(config));
 }

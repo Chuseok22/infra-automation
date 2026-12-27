@@ -20,12 +20,13 @@ export async function collectPostgresInputs(selectedPorts: Set<number>): Promise
   return { user, password, database, hostPort, imageName, containerName };
 }
 
-export async function writePostgresFiles(config: PostgresConfig): Promise<void> {
+// compose 파일을 새로 썼으면 true, 사용자가 덮어쓰기를 거부해 기존 파일을 유지했으면 false
+export async function writePostgresFiles(config: PostgresConfig): Promise<boolean> {
   const dockerfilePath = path.join(DOCKER_COMPOSE_ROOT, 'postgres', 'Dockerfile');
   await writeFileWithConfirmation(dockerfilePath, renderPostgresDockerfile());
 
   const composePath = path.join(DOCKER_COMPOSE_ROOT, 'postgres', 'docker-compose.yml');
-  await writeFileWithConfirmation(composePath, renderPostgresCompose(config));
+  return writeFileWithConfirmation(composePath, renderPostgresCompose(config));
 }
 
 export async function maybeCreatePostgresExtensions(config: PostgresConfig): Promise<void> {
