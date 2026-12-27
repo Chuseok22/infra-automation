@@ -25,7 +25,8 @@ export async function collectRedisInputs(selectedPorts: Set<number>): Promise<Re
   };
 }
 
-export async function writeRedisCompose(config: RedisConfig): Promise<void> {
+// compose 파일을 새로 썼으면 true, 사용자가 덮어쓰기를 거부해 기존 파일을 유지했으면 false
+export async function writeRedisCompose(config: RedisConfig): Promise<boolean> {
   const composePath = path.join(DOCKER_COMPOSE_ROOT, 'redis', 'docker-compose.yml');
-  await writeFileWithConfirmation(composePath, renderRedisCompose(config));
+  return writeFileWithConfirmation(composePath, renderRedisCompose(config));
 }

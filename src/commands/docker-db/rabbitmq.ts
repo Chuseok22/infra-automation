@@ -26,11 +26,12 @@ async function collectStompPorts(selectedPorts: Set<number>): Promise<RabbitmqSt
   return { stompPort, webStompPort };
 }
 
-export async function writeRabbitmqFiles(config: RabbitmqConfig): Promise<void> {
+// compose 파일을 새로 썼으면 true, 사용자가 덮어쓰기를 거부해 기존 파일을 유지했으면 false
+export async function writeRabbitmqFiles(config: RabbitmqConfig): Promise<boolean> {
   const directory = path.join(DOCKER_COMPOSE_ROOT, 'rabbitmq');
 
   if (config.stomp) {
     await writeFileWithConfirmation(path.join(directory, 'enabled_plugins'), renderRabbitmqEnabledPlugins());
   }
-  await writeFileWithConfirmation(path.join(directory, 'docker-compose.yml'), renderRabbitmqCompose(config));
+  return writeFileWithConfirmation(path.join(directory, 'docker-compose.yml'), renderRabbitmqCompose(config));
 }

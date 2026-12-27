@@ -69,3 +69,10 @@ describe('writeMongoCompose', () => {
     expect(mockedWriteFile.mock.calls[0][0]).toContain(`${path.sep}mongodb${path.sep}docker-compose.yml`);
   });
 });
+
+describe('writeMongoCompose result', () => {
+  it.each([true, false])('reports whether the compose file was written (%s)', async (written) => {
+    mockedWriteFile.mockImplementation(async (file) => (file.endsWith('docker-compose.yml') ? written : !written));
+    await expect(writeMongoCompose({ rootUsername: 'root', rootPassword: 'p', hostPort: 27017, imageName: 'i', containerName: 'c' })).resolves.toBe(written);
+  });
+});

@@ -330,6 +330,8 @@ docker exec -it rabbitmq rabbitmqctl change_password root {new_password}
 이 파일을 덮어쓸까요? [y/N]:
 ```
 
+`docker-compose.yml` 덮어쓰기를 거부하면 기존 파일로 실행하며, 이번에 입력한 값은 적용되지 않습니다. 완료 요약에도 이 사실을 표시합니다. PostgreSQL의 `Dockerfile`과 RabbitMQ의 `enabled_plugins`는 덮어쓰기 여부를 따로 물어봅니다.
+
 덮어쓰기를 선택하면 백업 여부를 추가로 물어봅니다.
 
 ```text

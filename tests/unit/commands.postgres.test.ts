@@ -117,3 +117,10 @@ describe('maybeCreatePostgresExtensions', () => {
     expect(mockedCreateExtension).not.toHaveBeenCalled();
   });
 });
+
+describe('writePostgresFiles result', () => {
+  it.each([true, false])('reports whether the compose file was written (%s)', async (written) => {
+    mockedWriteFile.mockImplementation(async (file) => (file.endsWith('docker-compose.yml') ? written : !written));
+    await expect(writePostgresFiles({ user: 'root', password: 'p', database: 'postgres', hostPort: 5432, imageName: 'i', containerName: 'c' })).resolves.toBe(written);
+  });
+});
