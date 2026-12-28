@@ -47,6 +47,6 @@ jobs:
         run: npm run build
 
       - name: npm 배포
+        # 인증은 npm Trusted Publishing(OIDC)을 사용하므로 토큰이 필요 없다.
+        # npmjs.com에 이 저장소와 워크플로 파일명이 등록되어 있어야 하며, 파일명을 바꾸면 배포가 실패한다.
         run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
