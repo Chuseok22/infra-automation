@@ -16,7 +16,8 @@ export function resolveInstallPaths(root: string): InstallPaths {
 export function expandInstallRoot(value: string): string {
   const trimmed = value.trim();
   const expanded = /^~(?=$|[\\/])/.test(trimmed) ? path.join(os.homedir(), trimmed.slice(1)) : trimmed;
-  return path.normalize(expanded).replace(/(?<=.)[\\/]+$/, '');
+  // path.resolve는 끝의 구분자를 지우면서 D:\ 같은 드라이브 루트는 유지한다.
+  return path.isAbsolute(expanded) ? path.resolve(expanded) : expanded;
 }
 
 function findNearestExisting(target: string): string {

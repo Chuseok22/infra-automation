@@ -18,6 +18,11 @@ describe('expandInstallRoot', () => {
     expect(expandInstallRoot('~')).toBe(os.homedir());
     expect(expandInstallRoot(tmp + path.sep)).toBe(tmp);
   });
+
+  it('keeps the filesystem root as an absolute path', () => {
+    const { root } = path.parse(tmp);
+    expect(expandInstallRoot(root)).toBe(root);
+  });
 });
 
 describe('resolveInstallPaths', () => {
