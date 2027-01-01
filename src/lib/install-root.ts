@@ -20,10 +20,22 @@ export function expandInstallRoot(value: string): string {
   return path.isAbsolute(expanded) ? path.resolve(expanded) : expanded;
 }
 
-// 없는 경로만 상위로 올라가고, 이름이 너무 길거나 접근할 수 없는 경로는 오류를 그대로 던진다.
+// 이름이 너무 길거나 접근할 수 없는 경로는 '없음'으로 보지 않고 오류를 그대로 던진다.
+function pathExists(target: string): boolean {
+  try {
+    statSync(target);
+    return true;
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 function findNearestExisting(target: string): string {
   let current = target;
-  while (!statSync(current, { throwIfNoEntry: false }) && path.dirname(current) !== current) {
+  while (!pathExists(current) && path.dirname(current) !== current) {
     current = path.dirname(current);
   }
   return current;
