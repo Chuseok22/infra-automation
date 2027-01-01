@@ -53,6 +53,10 @@ describe('validateInstallRoot', () => {
     expect(validateInstallRoot(path.join(file, 'child'))).toContain('파일');
   });
 
+  it.skipIf(process.platform === 'win32')('rejects a folder name the filesystem cannot create', () => {
+    expect(validateInstallRoot(path.join(tmp, 'a'.repeat(256)))).toContain('너무 깁니다');
+  });
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('rejects a folder without write permission', () => {
     const locked = path.join(tmp, 'locked');
     fs.mkdirSync(locked, { mode: 0o555 });

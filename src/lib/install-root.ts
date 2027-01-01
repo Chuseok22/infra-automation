@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { InstallPaths } from './types.js';
@@ -20,9 +20,10 @@ export function expandInstallRoot(value: string): string {
   return path.isAbsolute(expanded) ? path.resolve(expanded) : expanded;
 }
 
+// 없는 경로만 상위로 올라가고, 이름이 너무 길거나 접근할 수 없는 경로는 오류를 그대로 던진다.
 function findNearestExisting(target: string): string {
   let current = target;
-  while (!existsSync(current) && path.dirname(current) !== current) {
+  while (!statSync(current, { throwIfNoEntry: false }) && path.dirname(current) !== current) {
     current = path.dirname(current);
   }
   return current;
@@ -37,13 +38,17 @@ export function validateInstallRoot(value: string): true | string {
 
   const { composeRoot, volumeRoot } = resolveInstallPaths(root);
   for (const target of [composeRoot, volumeRoot]) {
-    const existing = findNearestExisting(target);
+    let existing = target;
     try {
+      existing = findNearestExisting(target);
       if (!statSync(existing).isDirectory()) {
         return `폴더가 아니라 파일입니다: ${existing}`;
       }
       accessSync(existing, constants.W_OK | constants.X_OK);
-    } catch {
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENAMETOOLONG') {
+        return '경로나 폴더 이름이 너무 깁니다. 더 짧은 경로를 입력하세요.';
+      }
       return `쓰기 권한이 없습니다: ${existing}`;
     }
   }
