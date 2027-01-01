@@ -638,7 +638,4 @@ npx @chuseok22/infra-automation server-init   # 추후 추가
 
 ## 20. 라이선스
 
-필요에 따라 repository에 라이선스를 추가할 수 있습니다.
-
-개인/팀 내부용이면 라이선스를 생략할 수 있습니다.  
-공개 repository로 배포할 계획이면 `MIT License` 같은 permissive license를 고려할 수 있습니다.
+이 프로젝트는 [MIT 라이선스](LICENSE)를 따릅니다.
