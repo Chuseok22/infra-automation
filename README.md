@@ -9,21 +9,22 @@
 - Redis
 - RabbitMQ
 
-이 스크립트는 실행 시 사용자에게 필요한 값을 입력받고, 사용자 홈 경로 아래에 `ContainerData` 디렉터리와 DB별 `docker-compose.yml` 파일을 자동 생성합니다. 설정 완료 후 선택에 따라 컨테이너 실행까지 진행합니다.
+이 스크립트는 실행 시 사용자에게 필요한 값을 입력받고, 선택한 설치 위치에 DB별 `docker-compose.yml` 파일을 자동 생성합니다. 최종 확인에서 선택하면 컨테이너 실행까지 진행합니다.
 
 ---
 
 ## 1. 주요 기능
 
-- 사용자 홈 경로에 `ContainerData` 자동 생성
+- 설치 위치 선택 가능 (기본값: 사용자 홈 경로의 `ContainerData`)
+- 화살표와 스페이스로 고르는 설치 화면, 파일 생성 전 최종 확인
+- 기본값으로 빠르게 설정하거나 항목별로 직접 설정
 - PostgreSQL, MongoDB, Redis, RabbitMQ 설치 대상 선택 가능
-- 기본값은 전체 설치
+- 이미 설치된 항목은 선택할 수 없게 표시
 - DB별 username, password, database, port, image name, container name 입력 가능
 - Docker Compose v2 `docker compose` / v1 `docker-compose` 자동 감지
 - 기존 compose 파일 존재 시 덮어쓰기 여부 확인
 - 덮어쓰기 전 백업 여부 확인
 - 기존 container name 충돌 검사
-- 기존 Docker Compose 컨테이너가 교체될 상황이면 실행 전 중단
 - host port 충돌 검사
 - PostgreSQL custom image 자동 빌드
 - PostgreSQL `pgvector`, `PostGIS` 사용 가능 이미지 생성
@@ -38,7 +39,7 @@
 
 ## 2. 생성되는 폴더 구조
 
-스크립트 실행 후 기본적으로 사용자 홈 경로에 아래 구조가 생성됩니다.
+선택한 설치 위치에 아래 구조가 생성됩니다. 이 문서의 경로는 모두 기본 위치인 `~/ContainerData` 기준입니다.
 
 ```text
 ~/ContainerData
@@ -120,36 +121,52 @@ macOS, Linux, Windows(PowerShell/cmd), WSL2, Git Bash 모두 동일한 명령으
 
 ---
 
-## 5. 설치 대상 선택
+## 5. 설치 과정
 
-스크립트 실행 시 설치할 DB를 선택할 수 있습니다.
-
-기본값은 `all`입니다.
+### 설치 위치
 
 ```text
-설치할 DB [all]:
+? 어디에 설치할까요? (↑↓ 이동, 엔터 선택)
+❯ ~/ContainerData (기본)
+  직접 입력
 ```
 
-사용 가능한 값:
+직접 입력할 때는 `/volume1/docker`처럼 절대 경로를 쓰거나 `~/my-data`처럼 `~`로 시작하는 경로를 입력합니다. 쓰기 권한이 없으면 이유를 알려주고 다시 묻습니다.
+
+- 설치 위치를 바꿔도 같은 항목을 하나 더 설치할 수는 없습니다.
+- 기존에 설치한 데이터는 새 위치로 옮기지 않습니다.
+- macOS와 Windows에서는 Docker Desktop의 파일 공유 설정에 포함된 위치여야 합니다.
+
+### 설치할 항목
 
 ```text
-all
-postgres
-mongodb
-redis
-rabbitmq
-postgres,mongodb
-postgres,redis
-mongodb,redis
+? 설치할 항목을 선택하세요 (↑↓ 이동, 스페이스 선택/해제, a 전체, 엔터 다음)
+❯◉ MongoDB
+ ◉ RabbitMQ
+ - PostgreSQL (이미 설치됨)
+ - Redis (이미 설치됨)
 ```
 
-예시:
+설치할 수 있는 항목은 처음부터 모두 선택되어 있습니다. 필요 없는 항목은 스페이스로 해제합니다.
+
+### 설정 방식
+
+항목마다 다음 중에서 고릅니다.
+
+- **기본값으로 빠르게:** 비밀번호만 입력합니다. 포트나 컨테이너 이름의 기본값을 이미 쓰고 있으면 그 항목만 다시 묻습니다.
+- **직접 설정:** 모든 값을 하나씩 입력합니다.
+
+### 최종 확인
+
+입력한 내용을 보여준 뒤 진행 방법을 묻습니다. 여기서 진행을 선택하기 전에는 폴더나 파일을 만들지 않습니다.
 
 ```text
-설치할 DB [all]: redis
+? 이대로 진행할까요? (↑↓ 이동, 엔터 선택)
+❯ 파일 생성 후 컨테이너 실행
+  파일만 생성
+  처음부터 다시 입력
+  취소
 ```
-
-위처럼 입력하면 Redis 관련 폴더와 compose 파일만 생성됩니다.
 
 ---
 
@@ -351,24 +368,11 @@ docker-compose.yml.bak.YYYYMMDD_HHMMSS
 ### 같은 Compose 프로젝트
 
 Docker Compose는 폴더 이름과 서비스 이름이 같으면, 다른 위치에서 만든 컨테이너도 같은 것으로 보고 교체합니다.
-스크립트는 설치 대상을 선택한 직후 이런 컨테이너가 있는지 확인하고, 있으면 파일을 만들기 전에 중단합니다.
-
-```text
-ERROR: 계속하면 기존 컨테이너가 교체될 수 있어 중단합니다.
-- redis (/home/user/ContainerData/docker-compose/redis)
-```
-
-이미 설치된 항목을 빼고 선택하면 나머지는 그대로 설치할 수 있습니다.
+그래서 이런 컨테이너가 있는 항목은 `이미 설치됨`으로 표시하고 선택할 수 없게 합니다. 모든 항목이 설치되어 있으면 안내 후 종료합니다.
 
 ### 같은 컨테이너 이름
 
-입력한 `container_name`과 동일한 컨테이너가 이미 존재하면 스크립트는 즉시 중단됩니다.
-
-예:
-
-```text
-ERROR: 이미 'postgres' 컨테이너가 존재합니다. 기존 컨테이너를 삭제하거나 다른 이름으로 다시 실행하세요.
-```
+입력한 `container_name`과 같은 이름의 컨테이너가 이미 있으면 다른 이름을 입력하도록 다시 묻습니다.
 
 기존 컨테이너를 자동 삭제하지 않는 이유는 데이터 손실이나 예상하지 못한 서비스 중단을 막기 위해서입니다.
 
@@ -397,13 +401,7 @@ docker rm {container_name}
 
 ## 13. 컨테이너 실행
 
-파일 생성 후 컨테이너를 바로 실행할지 선택할 수 있습니다.
-
-```text
-파일 생성 후 docker compose up -d까지 실행할까요? [Y/n]:
-```
-
-기본값은 `Y`입니다.
+최종 확인에서 `파일 생성 후 컨테이너 실행`을 선택하면 컨테이너까지 실행합니다. `파일만 생성`을 선택하면 나중에 직접 실행할 수 있습니다.
 
 PostgreSQL은 Dockerfile 빌드가 필요하므로 아래와 같이 실행됩니다.
 
@@ -595,7 +593,7 @@ docker compose up -d
 
 | 기준 | 결정 |
 |---|---|
-| 설치 위치 | 사용자 홈 경로의 `~/ContainerData` |
+| 설치 위치 | 직접 선택, 기본값 `~/ContainerData` |
 | 스크립트 형태 | TypeScript 기반 npm CLI (`@chuseok22/infra-automation`) |
 | 실행 방식 | `npx @chuseok22/infra-automation docker-db` |
 | DB 구조 | PostgreSQL, MongoDB, Redis, RabbitMQ compose 분리 |
@@ -607,9 +605,9 @@ docker compose up -d
 | Redis password | `redis-server --requirepass` |
 | Redis network | localhost-only 기본 |
 | 기존 파일 | 덮어쓰기 전 사용자 확인 |
-| 기존 컨테이너 충돌 | 자동 삭제하지 않고 중단 |
+| 기존 컨테이너 충돌 | 자동 삭제하지 않고 선택하지 못하게 표시 |
 | 포트 충돌 | 사전 검사 |
-| 자동 실행 | 기본값 yes |
+| 자동 실행 | 최종 확인에서 선택, 기본값 실행 |
 
 ---
 

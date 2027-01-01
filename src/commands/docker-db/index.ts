@@ -1,88 +1,64 @@
 import path from 'node:path';
-import { selectDatabases, askYesNo } from './prompts.js';
-import { collectPostgresInputs, writePostgresFiles, maybeCreatePostgresExtensions } from './postgres.js';
-import { collectMongoInputs, writeMongoCompose } from './mongodb.js';
-import { collectRedisInputs, writeRedisCompose } from './redis.js';
-import { collectRabbitmqInputs, writeRabbitmqFiles } from './rabbitmq.js';
-import { assertNoComposeConflicts, detectDockerCompose, runComposeUp } from '../../lib/docker.js';
-import { ensureDirectories, CONTAINER_DATA_DIR, DOCKER_COMPOSE_ROOT, VOLUME_ROOT } from '../../lib/fs-utils.js';
+import { writePostgresFiles, maybeCreatePostgresExtensions } from './postgres.js';
+import { writeMongoCompose } from './mongodb.js';
+import { writeRedisCompose } from './redis.js';
+import { writeRabbitmqFiles } from './rabbitmq.js';
+import { runWizard } from './wizard.js';
+import { detectDockerCompose, runComposeUp } from '../../lib/docker.js';
+import { ensureDirectories } from '../../lib/fs-utils.js';
 import { logger } from '../../lib/logger.js';
-import type { PostgresConfig, MongoConfig, RedisConfig, RabbitmqConfig, ComposeCommand } from '../../lib/types.js';
+import type {
+  ComposeCommand,
+  InstallPaths,
+  MongoConfig,
+  PostgresConfig,
+  RabbitmqConfig,
+  RedisConfig,
+  ServiceName,
+} from '../../lib/types.js';
 
 export async function runDockerDbCommand(): Promise<void> {
   logger.section('Docker DB 자동 세팅');
 
   const composeCommand = detectDockerCompose();
-
-  logger.info(`설치 경로: ${CONTAINER_DATA_DIR}`);
-  logger.info(`사용 Compose 명령어: ${composeCommand.join(' ')}`);
-
-  const selection = await selectDatabases();
-  const selectedServices = Object.entries(selection)
-    .filter(([, selected]) => selected)
-    .map(([serviceName]) => serviceName);
-  assertNoComposeConflicts(selectedServices);
-
-  ensureDirectories(selection);
-
-  const selectedPorts = new Set<number>();
-  const keptServices = new Set<string>();
-
-  let postgresConfig: PostgresConfig | undefined;
-  if (selection.postgres) {
-    postgresConfig = await collectPostgresInputs(selectedPorts);
-    if (!(await writePostgresFiles(postgresConfig))) {
-      keptServices.add('postgres');
-    }
+  const plan = await runWizard();
+  if (!plan) {
+    logger.info('취소되었습니다. 생성된 파일은 없습니다.');
+    return;
   }
 
-  let mongoConfig: MongoConfig | undefined;
-  if (selection.mongodb) {
-    mongoConfig = await collectMongoInputs(selectedPorts);
-    if (!(await writeMongoCompose(mongoConfig))) {
-      keptServices.add('mongodb');
-    }
+  const { paths, selection, postgresConfig, mongoConfig, redisConfig, rabbitmqConfig } = plan;
+  const keptServices = new Set<ServiceName>();
+
+  logger.section('파일 생성');
+  ensureDirectories(selection, paths);
+  if (postgresConfig && !(await writePostgresFiles(postgresConfig, paths))) {
+    keptServices.add('postgres');
+  }
+  if (mongoConfig && !(await writeMongoCompose(mongoConfig, paths))) {
+    keptServices.add('mongodb');
+  }
+  if (redisConfig && !(await writeRedisCompose(redisConfig, paths))) {
+    keptServices.add('redis');
+  }
+  if (rabbitmqConfig && !(await writeRabbitmqFiles(rabbitmqConfig, paths))) {
+    keptServices.add('rabbitmq');
   }
 
-  let redisConfig: RedisConfig | undefined;
-  if (selection.redis) {
-    redisConfig = await collectRedisInputs(selectedPorts);
-    if (!(await writeRedisCompose(redisConfig))) {
-      keptServices.add('redis');
-    }
-  }
-
-  let rabbitmqConfig: RabbitmqConfig | undefined;
-  if (selection.rabbitmq) {
-    rabbitmqConfig = await collectRabbitmqInputs(selectedPorts);
-    if (!(await writeRabbitmqFiles(rabbitmqConfig))) {
-      keptServices.add('rabbitmq');
-    }
-  }
-
-  const runContainers = await askYesNo('파일 생성 후 docker compose up -d까지 실행할까요?', true);
-
-  if (runContainers) {
-    if (postgresConfig) {
-      runComposeUp(composeCommand, path.join(DOCKER_COMPOSE_ROOT, 'postgres'), true);
-    }
-    if (mongoConfig) {
-      runComposeUp(composeCommand, path.join(DOCKER_COMPOSE_ROOT, 'mongodb'), false);
-    }
-    if (redisConfig) {
-      runComposeUp(composeCommand, path.join(DOCKER_COMPOSE_ROOT, 'redis'), false);
-    }
-    if (rabbitmqConfig) {
-      runComposeUp(composeCommand, path.join(DOCKER_COMPOSE_ROOT, 'rabbitmq'), false);
+  if (plan.runContainers) {
+    for (const serviceName of Object.keys(selection) as ServiceName[]) {
+      if (selection[serviceName]) {
+        // PostgreSQL만 Dockerfile 빌드가 필요하다.
+        runComposeUp(composeCommand, path.join(paths.composeRoot, serviceName), serviceName === 'postgres');
+      }
     }
     if (postgresConfig && !keptServices.has('postgres')) {
       await maybeCreatePostgresExtensions(postgresConfig);
     }
-  } else {
-    logger.info('컨테이너 자동 실행을 건너뜁니다.');
   }
 
   printSummary({
+    paths,
     postgresConfig: keptServices.has('postgres') ? undefined : postgresConfig,
     mongoConfig: keptServices.has('mongodb') ? undefined : mongoConfig,
     redisConfig: keptServices.has('redis') ? undefined : redisConfig,
@@ -93,25 +69,26 @@ export async function runDockerDbCommand(): Promise<void> {
 }
 
 interface SummaryInput {
+  paths: InstallPaths;
   postgresConfig?: PostgresConfig;
   mongoConfig?: MongoConfig;
   redisConfig?: RedisConfig;
   rabbitmqConfig?: RabbitmqConfig;
-  keptServices?: string[];
+  keptServices?: ServiceName[];
   composeCommand: ComposeCommand;
 }
 
 export function printSummary(input: SummaryInput): void {
   logger.section('완료');
-  logger.info(`생성 위치: ${CONTAINER_DATA_DIR}`);
+  logger.info(`생성 위치: ${input.paths.root}`);
 
   if (input.postgresConfig) {
     const config = input.postgresConfig;
     logger.info('');
     logger.info('PostgreSQL');
-    logger.info(`- compose: ${path.join(DOCKER_COMPOSE_ROOT, 'postgres', 'docker-compose.yml')}`);
-    logger.info(`- Dockerfile: ${path.join(DOCKER_COMPOSE_ROOT, 'postgres', 'Dockerfile')}`);
-    logger.info(`- volume: ${path.join(VOLUME_ROOT, 'postgres')}`);
+    logger.info(`- compose: ${path.join(input.paths.composeRoot, 'postgres', 'docker-compose.yml')}`);
+    logger.info(`- Dockerfile: ${path.join(input.paths.composeRoot, 'postgres', 'Dockerfile')}`);
+    logger.info(`- volume: ${path.join(input.paths.volumeRoot, 'postgres')}`);
     logger.info('- host: localhost');
     logger.info(`- port: ${config.hostPort}`);
     logger.info(`- database: ${config.database}`);
@@ -122,9 +99,9 @@ export function printSummary(input: SummaryInput): void {
     const config = input.mongoConfig;
     logger.info('');
     logger.info('MongoDB');
-    logger.info(`- compose: ${path.join(DOCKER_COMPOSE_ROOT, 'mongodb', 'docker-compose.yml')}`);
-    logger.info(`- volume db: ${path.join(VOLUME_ROOT, 'mongodb', 'db')}`);
-    logger.info(`- volume configdb: ${path.join(VOLUME_ROOT, 'mongodb', 'configdb')}`);
+    logger.info(`- compose: ${path.join(input.paths.composeRoot, 'mongodb', 'docker-compose.yml')}`);
+    logger.info(`- volume db: ${path.join(input.paths.volumeRoot, 'mongodb', 'db')}`);
+    logger.info(`- volume configdb: ${path.join(input.paths.volumeRoot, 'mongodb', 'configdb')}`);
     logger.info('- host: localhost');
     logger.info(`- port: ${config.hostPort}`);
     logger.info(`- username: ${config.rootUsername}`);
@@ -135,8 +112,8 @@ export function printSummary(input: SummaryInput): void {
     const config = input.redisConfig;
     logger.info('');
     logger.info('Redis');
-    logger.info(`- compose: ${path.join(DOCKER_COMPOSE_ROOT, 'redis', 'docker-compose.yml')}`);
-    logger.info(`- volume: ${path.join(VOLUME_ROOT, 'redis')}`);
+    logger.info(`- compose: ${path.join(input.paths.composeRoot, 'redis', 'docker-compose.yml')}`);
+    logger.info(`- volume: ${path.join(input.paths.volumeRoot, 'redis')}`);
     logger.info(`- bind: ${config.bindMode === 'external' ? '0.0.0.0' : '127.0.0.1'}`);
     logger.info(`- port: ${config.hostPort}`);
   }
@@ -145,8 +122,8 @@ export function printSummary(input: SummaryInput): void {
     const config = input.rabbitmqConfig;
     logger.info('');
     logger.info('RabbitMQ');
-    logger.info(`- compose: ${path.join(DOCKER_COMPOSE_ROOT, 'rabbitmq', 'docker-compose.yml')}`);
-    logger.info(`- volume: ${path.join(VOLUME_ROOT, 'rabbitmq')}`);
+    logger.info(`- compose: ${path.join(input.paths.composeRoot, 'rabbitmq', 'docker-compose.yml')}`);
+    logger.info(`- volume: ${path.join(input.paths.volumeRoot, 'rabbitmq')}`);
     logger.info('- host: localhost');
     logger.info(`- AMQP port: ${config.amqpPort}`);
     logger.info(`- 관리 UI: http://localhost:${config.managementPort}`);
@@ -160,7 +137,7 @@ export function printSummary(input: SummaryInput): void {
   for (const serviceName of input.keptServices ?? []) {
     logger.info('');
     logger.info(`${serviceName}: 기존 docker-compose.yml을 유지했습니다. 이번에 입력한 값은 적용되지 않았습니다.`);
-    logger.info(`- compose: ${path.join(DOCKER_COMPOSE_ROOT, serviceName, 'docker-compose.yml')}`);
+    logger.info(`- compose: ${path.join(input.paths.composeRoot, serviceName, 'docker-compose.yml')}`);
   }
 
   logger.info('');

@@ -47,3 +47,14 @@ export interface DbSelection {
   redis: boolean;
   rabbitmq: boolean;
 }
+
+export type ServiceName = keyof DbSelection;
+
+// quick: 비밀번호만 묻고 나머지는 기본값을 쓴다. 기본값을 쓸 수 없는 항목만 다시 묻는다.
+export type SetupMode = 'quick' | 'custom';
+
+export interface InstallPaths {
+  root: string;
+  composeRoot: string;
+  volumeRoot: string;
+}

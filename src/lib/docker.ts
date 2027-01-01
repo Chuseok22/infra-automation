@@ -59,7 +59,9 @@ function resolveComposeProjectName(serviceName: string): string {
   return process.env.COMPOSE_PROJECT_NAME || serviceName;
 }
 
-function findComposeContainers(serviceName: string): string[] {
+// compose는 프로젝트명과 서비스명이 같으면 다른 폴더에서 만든 컨테이너도 교체한다.
+// 설치 위치나 container_name을 바꿔도 막을 수 없으므로 이미 설치된 항목은 선택하지 못하게 한다.
+export function findInstalledContainers(serviceName: string): string[] {
   const projectName = resolveComposeProjectName(serviceName);
   const result = spawnSync(
     'docker',
@@ -75,18 +77,6 @@ function findComposeContainers(serviceName: string): string[] {
     throw new CliError(`기존 ${serviceName} 컨테이너를 확인하지 못해 중단합니다.`);
   }
   return result.stdout.split('\n').map((entry) => entry.trim()).filter(Boolean);
-}
-
-// compose는 프로젝트명과 서비스명이 같으면 다른 폴더에서 만든 컨테이너도 교체한다.
-// container_name을 다르게 입력해도 막을 수 없으므로 실행 전에 확인한다.
-export function assertNoComposeConflicts(serviceNames: string[]): void {
-  const conflicts = serviceNames.flatMap(findComposeContainers);
-  if (conflicts.length > 0) {
-    throw new CliError(
-      `계속하면 기존 컨테이너가 교체될 수 있어 중단합니다.\n${conflicts.map((entry) => `- ${entry}`).join('\n')}\n` +
-        '이 항목을 빼고 다시 실행하거나, 데이터 보관 위치를 확인한 뒤 기존 컨테이너를 직접 정리하세요.',
-    );
-  }
 }
 
 export function runComposeUp(composeCommand: ComposeCommand, cwd: string, build: boolean): void {

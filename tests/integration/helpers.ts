@@ -21,8 +21,13 @@ export function findFreePort(): Promise<number> {
 
 export interface PromptStep {
   waitFor: string;
-  answer: string;
+  // 문자열은 입력 후 엔터, 배열은 키를 하나씩 그대로 보낸다.
+  answer: string | string[];
+  // Ctrl+C로 중단한 상황을 재현한다.
+  signal?: 'SIGINT';
 }
+
+export const KEY = { down: '\u001b[B', space: ' ', enter: '\r' };
 
 export interface CliRunResult {
   code: number | null;
@@ -44,7 +49,13 @@ export function runInteractiveCli(cliPath: string, args: string[], env: NodeJS.P
 
     const tryAdvance = () => {
       while (stepIndex < steps.length && stdout.includes(steps[stepIndex].waitFor)) {
-        child.stdin.write(`${steps[stepIndex].answer}\n`);
+        const { answer, signal } = steps[stepIndex];
+        if (signal) {
+          child.kill(signal);
+        }
+        for (const key of Array.isArray(answer) ? answer : [`${answer}\n`]) {
+          child.stdin.write(key);
+        }
         stepIndex += 1;
       }
     };

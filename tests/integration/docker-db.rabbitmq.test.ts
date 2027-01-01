@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findFreePort, isDockerAvailable, runInteractiveCli } from './helpers.js';
+import { KEY, findFreePort, isDockerAvailable, runInteractiveCli } from './helpers.js';
 import { detectDockerCompose, waitForContainerHealthy } from '../../src/lib/docker.js';
 
 const PASSWORD = "p$ss'w#rd";
@@ -16,7 +16,7 @@ describe.runIf(isDockerAvailable())('docker-db rabbitmq end-to-end', () => {
 
   beforeAll(() => {
     tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'infra-automation-home-'));
-    composeDirectory = path.join(tmpHome, 'ContainerData', 'docker-compose', 'rabbitmq');
+    composeDirectory = path.join(tmpHome, 'custom root', 'docker-compose', 'rabbitmq');
   });
 
   afterAll(() => {
@@ -54,7 +54,11 @@ describe.runIf(isDockerAvailable())('docker-db rabbitmq end-to-end', () => {
     const [amqpPort, managementPort, stompPort, webStompPort] = ports;
 
     const result = await runInteractiveCli(path.join(process.cwd(), 'dist', 'index.js'), ['docker-db'], { ...composeEnv, HOME: tmpHome, USERPROFILE: tmpHome }, [
-      { waitFor: '설치할 DB', answer: 'rabbitmq' },
+      { waitFor: '어디에 설치할까요', answer: [KEY.down, KEY.enter] },
+      { waitFor: '설치할 경로', answer: '~/custom root/' },
+      // 전체 선택을 해제한 뒤 네 번째 항목인 RabbitMQ만 고른다.
+      { waitFor: '설치할 항목을 선택하세요', answer: ['a', KEY.down, KEY.down, KEY.down, KEY.space, KEY.enter] },
+      { waitFor: 'RabbitMQ 설정 방식', answer: [KEY.down, KEY.enter] },
       { waitFor: 'RabbitMQ username', answer: '' },
       { waitFor: 'RabbitMQ password', answer: PASSWORD },
       { waitFor: 'RabbitMQ AMQP host port', answer: String(amqpPort) },
@@ -64,7 +68,7 @@ describe.runIf(isDockerAvailable())('docker-db rabbitmq end-to-end', () => {
       { waitFor: 'RabbitMQ Web-STOMP host port', answer: String(webStompPort) },
       { waitFor: 'RabbitMQ image name', answer: '' },
       { waitFor: 'RabbitMQ container name', answer: containerName },
-      { waitFor: 'docker compose up -d까지 실행할까요', answer: 'y' },
+      { waitFor: '이대로 진행할까요', answer: [KEY.enter] },
     ]);
     expect(result.code, result.stderr).toBe(0);
     await waitForContainerHealthy(containerName, 60);

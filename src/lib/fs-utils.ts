@@ -1,31 +1,26 @@
 import { mkdirSync, existsSync, copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { confirm } from '@inquirer/prompts';
 import { logger } from './logger.js';
-import type { DbSelection } from './types.js';
+import type { DbSelection, InstallPaths } from './types.js';
 
-export const CONTAINER_DATA_DIR = path.join(os.homedir(), 'ContainerData');
-export const DOCKER_COMPOSE_ROOT = path.join(CONTAINER_DATA_DIR, 'docker-compose');
-export const VOLUME_ROOT = path.join(CONTAINER_DATA_DIR, 'volumes');
-
-export function ensureDirectories(selection: DbSelection): void {
+export function ensureDirectories(selection: DbSelection, { composeRoot, volumeRoot }: InstallPaths): void {
   if (selection.postgres) {
-    mkdirSync(path.join(DOCKER_COMPOSE_ROOT, 'postgres'), { recursive: true });
-    mkdirSync(path.join(VOLUME_ROOT, 'postgres'), { recursive: true });
+    mkdirSync(path.join(composeRoot, 'postgres'), { recursive: true });
+    mkdirSync(path.join(volumeRoot, 'postgres'), { recursive: true });
   }
   if (selection.mongodb) {
-    mkdirSync(path.join(DOCKER_COMPOSE_ROOT, 'mongodb'), { recursive: true });
-    mkdirSync(path.join(VOLUME_ROOT, 'mongodb', 'db'), { recursive: true });
-    mkdirSync(path.join(VOLUME_ROOT, 'mongodb', 'configdb'), { recursive: true });
+    mkdirSync(path.join(composeRoot, 'mongodb'), { recursive: true });
+    mkdirSync(path.join(volumeRoot, 'mongodb', 'db'), { recursive: true });
+    mkdirSync(path.join(volumeRoot, 'mongodb', 'configdb'), { recursive: true });
   }
   if (selection.redis) {
-    mkdirSync(path.join(DOCKER_COMPOSE_ROOT, 'redis'), { recursive: true });
-    mkdirSync(path.join(VOLUME_ROOT, 'redis'), { recursive: true });
+    mkdirSync(path.join(composeRoot, 'redis'), { recursive: true });
+    mkdirSync(path.join(volumeRoot, 'redis'), { recursive: true });
   }
   if (selection.rabbitmq) {
-    mkdirSync(path.join(DOCKER_COMPOSE_ROOT, 'rabbitmq'), { recursive: true });
-    mkdirSync(path.join(VOLUME_ROOT, 'rabbitmq'), { recursive: true });
+    mkdirSync(path.join(composeRoot, 'rabbitmq'), { recursive: true });
+    mkdirSync(path.join(volumeRoot, 'rabbitmq'), { recursive: true });
   }
 }
 

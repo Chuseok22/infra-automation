@@ -11,7 +11,6 @@ vi.mock('../../src/commands/docker-db/prompts.js', () => ({
 
 vi.mock('../../src/lib/fs-utils.js', () => ({
   writeFileWithConfirmation: vi.fn(),
-  DOCKER_COMPOSE_ROOT: '/tmp/ContainerData/docker-compose',
 }));
 
 import {
@@ -31,6 +30,12 @@ const mockedAskContainerName = vi.mocked(askContainerName);
 const mockedAskYesNo = vi.mocked(askYesNo);
 const mockedWriteFile = vi.mocked(writeFileWithConfirmation);
 
+const paths = {
+  root: '/tmp/ContainerData',
+  composeRoot: '/tmp/ContainerData/docker-compose',
+  volumeRoot: '/tmp/ContainerData/volumes',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -43,7 +48,7 @@ describe('collectRedisInputs', () => {
     mockedAskContainerName.mockResolvedValueOnce('redis');
     mockedAskYesNo.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
 
-    await expect(collectRedisInputs(new Set())).resolves.toEqual({
+    await expect(collectRedisInputs(new Set(), 'custom')).resolves.toEqual({
       password: 'redis_password',
       hostPort: 6379,
       imageName: 'redis:8.0-alpine',
@@ -60,7 +65,7 @@ describe('collectRedisInputs', () => {
     mockedAskContainerName.mockResolvedValueOnce('redis');
     mockedAskYesNo.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
-    const config = await collectRedisInputs(new Set());
+    const config = await collectRedisInputs(new Set(), 'custom');
     expect(config.bindMode).toBe('external');
     expect(config.aofEnabled).toBe(false);
   });
@@ -77,7 +82,7 @@ describe('writeRedisCompose', () => {
       containerName: 'redis',
       bindMode: 'local',
       aofEnabled: true,
-    });
+    }, paths);
 
     expect(mockedWriteFile).toHaveBeenCalledTimes(1);
     expect(mockedWriteFile.mock.calls[0][0]).toContain(`${path.sep}redis${path.sep}docker-compose.yml`);
@@ -87,6 +92,6 @@ describe('writeRedisCompose', () => {
 describe('writeRedisCompose result', () => {
   it.each([true, false])('reports whether the compose file was written (%s)', async (written) => {
     mockedWriteFile.mockImplementation(async (file) => (file.endsWith('docker-compose.yml') ? written : !written));
-    await expect(writeRedisCompose({ password: 'p', hostPort: 6379, imageName: 'i', containerName: 'c', bindMode: 'local', aofEnabled: true })).resolves.toBe(written);
+    await expect(writeRedisCompose({ password: 'p', hostPort: 6379, imageName: 'i', containerName: 'c', bindMode: 'local', aofEnabled: true }, paths)).resolves.toBe(written);
   });
 });
