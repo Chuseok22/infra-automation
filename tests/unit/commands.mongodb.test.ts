@@ -11,7 +11,6 @@ vi.mock('../../src/commands/docker-db/prompts.js', () => ({
 
 vi.mock('../../src/lib/fs-utils.js', () => ({
   writeFileWithConfirmation: vi.fn(),
-  DOCKER_COMPOSE_ROOT: '/tmp/ContainerData/docker-compose',
 }));
 
 import {
@@ -31,6 +30,12 @@ const mockedAskImageName = vi.mocked(askImageName);
 const mockedAskContainerName = vi.mocked(askContainerName);
 const mockedWriteFile = vi.mocked(writeFileWithConfirmation);
 
+const paths = {
+  root: '/tmp/ContainerData',
+  composeRoot: '/tmp/ContainerData/docker-compose',
+  volumeRoot: '/tmp/ContainerData/volumes',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -43,7 +48,7 @@ describe('collectMongoInputs', () => {
     mockedAskImageName.mockResolvedValueOnce('mongo:8.0');
     mockedAskContainerName.mockResolvedValueOnce('mongodb');
 
-    await expect(collectMongoInputs(new Set())).resolves.toEqual({
+    await expect(collectMongoInputs(new Set(), 'custom')).resolves.toEqual({
       rootUsername: 'root',
       rootPassword: 'mongodb_password',
       hostPort: 27017,
@@ -63,7 +68,7 @@ describe('writeMongoCompose', () => {
       hostPort: 27017,
       imageName: 'mongo:8.0',
       containerName: 'mongodb',
-    });
+    }, paths);
 
     expect(mockedWriteFile).toHaveBeenCalledTimes(1);
     expect(mockedWriteFile.mock.calls[0][0]).toContain(`${path.sep}mongodb${path.sep}docker-compose.yml`);
@@ -73,6 +78,6 @@ describe('writeMongoCompose', () => {
 describe('writeMongoCompose result', () => {
   it.each([true, false])('reports whether the compose file was written (%s)', async (written) => {
     mockedWriteFile.mockImplementation(async (file) => (file.endsWith('docker-compose.yml') ? written : !written));
-    await expect(writeMongoCompose({ rootUsername: 'root', rootPassword: 'p', hostPort: 27017, imageName: 'i', containerName: 'c' })).resolves.toBe(written);
+    await expect(writeMongoCompose({ rootUsername: 'root', rootPassword: 'p', hostPort: 27017, imageName: 'i', containerName: 'c' }, paths)).resolves.toBe(written);
   });
 });

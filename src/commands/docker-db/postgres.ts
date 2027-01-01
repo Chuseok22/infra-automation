@@ -1,31 +1,31 @@
 import path from 'node:path';
 import { askIdentifier, askRequiredText, askHostPort, askImageName, askContainerName, askYesNo } from './prompts.js';
 import { renderPostgresDockerfile, renderPostgresCompose } from './templates/postgres.js';
-import { writeFileWithConfirmation, DOCKER_COMPOSE_ROOT } from '../../lib/fs-utils.js';
+import { writeFileWithConfirmation } from '../../lib/fs-utils.js';
 import { waitForContainerHealthy, createPostgresExtension } from '../../lib/docker.js';
 import { isValidExtensionName } from '../../lib/validators.js';
 import { logger } from '../../lib/logger.js';
-import type { PostgresConfig } from '../../lib/types.js';
+import type { InstallPaths, PostgresConfig, SetupMode } from '../../lib/types.js';
 
-export async function collectPostgresInputs(selectedPorts: Set<number>): Promise<PostgresConfig> {
+export async function collectPostgresInputs(selectedPorts: Set<number>, mode: SetupMode): Promise<PostgresConfig> {
   logger.section('PostgreSQL 설정');
 
-  const user = await askIdentifier('PostgreSQL username', 'root');
+  const user = await askIdentifier('PostgreSQL username', 'root', mode);
   const password = await askRequiredText('PostgreSQL password', 'postgres_password');
-  const database = await askIdentifier('PostgreSQL database', 'postgres');
-  const hostPort = await askHostPort('PostgreSQL host port', '5432', selectedPorts);
-  const imageName = await askImageName('PostgreSQL image name', 'postgres-chuseok22:17-pgvector-postgis');
-  const containerName = await askContainerName('PostgreSQL container name', 'postgres');
+  const database = await askIdentifier('PostgreSQL database', 'postgres', mode);
+  const hostPort = await askHostPort('PostgreSQL host port', '5432', selectedPorts, mode);
+  const imageName = await askImageName('PostgreSQL image name', 'postgres-chuseok22:17-pgvector-postgis', mode);
+  const containerName = await askContainerName('PostgreSQL container name', 'postgres', mode);
 
   return { user, password, database, hostPort, imageName, containerName };
 }
 
 // compose 파일을 새로 썼으면 true, 사용자가 덮어쓰기를 거부해 기존 파일을 유지했으면 false
-export async function writePostgresFiles(config: PostgresConfig): Promise<boolean> {
-  const dockerfilePath = path.join(DOCKER_COMPOSE_ROOT, 'postgres', 'Dockerfile');
+export async function writePostgresFiles(config: PostgresConfig, paths: InstallPaths): Promise<boolean> {
+  const dockerfilePath = path.join(paths.composeRoot, 'postgres', 'Dockerfile');
   await writeFileWithConfirmation(dockerfilePath, renderPostgresDockerfile());
 
-  const composePath = path.join(DOCKER_COMPOSE_ROOT, 'postgres', 'docker-compose.yml');
+  const composePath = path.join(paths.composeRoot, 'postgres', 'docker-compose.yml');
   return writeFileWithConfirmation(composePath, renderPostgresCompose(config));
 }
 

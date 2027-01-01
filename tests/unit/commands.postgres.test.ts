@@ -11,7 +11,6 @@ vi.mock('../../src/commands/docker-db/prompts.js', () => ({
 
 vi.mock('../../src/lib/fs-utils.js', () => ({
   writeFileWithConfirmation: vi.fn(),
-  DOCKER_COMPOSE_ROOT: '/tmp/ContainerData/docker-compose',
 }));
 
 vi.mock('../../src/lib/docker.js', () => ({
@@ -54,6 +53,12 @@ const config = {
   containerName: 'postgres',
 };
 
+const paths = {
+  root: '/tmp/ContainerData',
+  composeRoot: '/tmp/ContainerData/docker-compose',
+  volumeRoot: '/tmp/ContainerData/volumes',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -66,7 +71,7 @@ describe('collectPostgresInputs', () => {
     mockedAskImageName.mockResolvedValueOnce('postgres-chuseok22:17-pgvector-postgis');
     mockedAskContainerName.mockResolvedValueOnce('postgres');
 
-    await expect(collectPostgresInputs(new Set())).resolves.toEqual(config);
+    await expect(collectPostgresInputs(new Set(), 'custom')).resolves.toEqual(config);
   });
 });
 
@@ -74,7 +79,7 @@ describe('writePostgresFiles', () => {
   it('writes the Dockerfile and the compose file', async () => {
     mockedWriteFile.mockResolvedValue(true);
 
-    await writePostgresFiles(config);
+    await writePostgresFiles(config, paths);
 
     expect(mockedWriteFile).toHaveBeenCalledTimes(2);
     expect(mockedWriteFile.mock.calls[0][0]).toContain('Dockerfile');
@@ -121,6 +126,6 @@ describe('maybeCreatePostgresExtensions', () => {
 describe('writePostgresFiles result', () => {
   it.each([true, false])('reports whether the compose file was written (%s)', async (written) => {
     mockedWriteFile.mockImplementation(async (file) => (file.endsWith('docker-compose.yml') ? written : !written));
-    await expect(writePostgresFiles({ user: 'root', password: 'p', database: 'postgres', hostPort: 5432, imageName: 'i', containerName: 'c' })).resolves.toBe(written);
+    await expect(writePostgresFiles({ user: 'root', password: 'p', database: 'postgres', hostPort: 5432, imageName: 'i', containerName: 'c' }, paths)).resolves.toBe(written);
   });
 });

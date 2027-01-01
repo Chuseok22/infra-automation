@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findFreePort, isDockerAvailable, runInteractiveCli } from './helpers.js';
+import { KEY, findFreePort, isDockerAvailable, runInteractiveCli } from './helpers.js';
 
 async function waitForRedisPong(containerName: string, password: string, attempts = 15, intervalMs = 1000): Promise<string> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -52,16 +52,38 @@ describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
     }
   });
 
-  it('generates a compose file and starts a working Redis container, then refuses to replace it', async () => {
+  it('creates nothing when the user cancels at the final step', async () => {
     const result = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [
-      { waitFor: '설치할 DB', answer: 'redis' },
+      { waitFor: '어디에 설치할까요', answer: [KEY.enter] },
+      { waitFor: '설치할 항목을 선택하세요', answer: ['a', KEY.down, KEY.down, KEY.space, KEY.enter] },
+      { waitFor: 'Redis 설정 방식', answer: [KEY.down, KEY.enter] },
       { waitFor: 'Redis password', answer: '' },
       { waitFor: 'Redis host port', answer: String(redisPort) },
       { waitFor: 'Redis image name', answer: '' },
       { waitFor: 'Redis container name', answer: containerName },
       { waitFor: '외부 접근을 허용할까요', answer: '' },
       { waitFor: 'AOF 영속성을 활성화할까요', answer: '' },
-      { waitFor: 'docker compose up -d까지 실행할까요', answer: 'y' },
+      { waitFor: '이대로 진행할까요', answer: [KEY.down, KEY.down, KEY.down, KEY.enter] },
+    ]);
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain('생성된 파일은 없습니다');
+    expect(fs.readdirSync(tmpHome)).not.toContain('ContainerData');
+  }, TEST_TIMEOUT_MS);
+
+  it('generates a compose file and starts a working Redis container, then refuses to replace it', async () => {
+    const result = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [
+      { waitFor: '어디에 설치할까요', answer: [KEY.enter] },
+      // 전체 선택을 해제한 뒤 세 번째 항목인 Redis만 고른다.
+      { waitFor: '설치할 항목을 선택하세요', answer: ['a', KEY.down, KEY.down, KEY.space, KEY.enter] },
+      { waitFor: 'Redis 설정 방식', answer: [KEY.down, KEY.enter] },
+      { waitFor: 'Redis password', answer: '' },
+      { waitFor: 'Redis host port', answer: String(redisPort) },
+      { waitFor: 'Redis image name', answer: '' },
+      { waitFor: 'Redis container name', answer: containerName },
+      { waitFor: '외부 접근을 허용할까요', answer: '' },
+      { waitFor: 'AOF 영속성을 활성화할까요', answer: '' },
+      { waitFor: '이대로 진행할까요', answer: [KEY.enter] },
     ]);
 
     expect(result.code).toBe(0);
@@ -77,10 +99,11 @@ describe.runIf(dockerAvailable)('docker-db redis end-to-end', () => {
     const before = containerId();
     expect(before).toContain('running');
 
-    const rerun = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [{ waitFor: '설치할 DB', answer: 'redis' }]);
-
-    expect(rerun.code).toBe(1);
-    expect(rerun.stdout + rerun.stderr).toContain(containerName);
+    const rerun = await runInteractiveCli(cliPath, ['docker-db'], cliEnv, [
+      { waitFor: '어디에 설치할까요', answer: [KEY.enter] },
+      { waitFor: 'Redis (이미 설치됨)', answer: [], signal: 'SIGINT' },
+    ]);
+    expect(rerun.stdout).toContain('Redis (이미 설치됨)');
     expect(containerId()).toBe(before);
   }, TEST_TIMEOUT_MS);
 });

@@ -2,12 +2,15 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('../../src/lib/fs-utils.js', () => ({
   ensureDirectories: vi.fn(),
-  CONTAINER_DATA_DIR: '/tmp/home/ContainerData',
-  DOCKER_COMPOSE_ROOT: '/tmp/home/ContainerData/docker-compose',
-  VOLUME_ROOT: '/tmp/home/ContainerData/volumes',
 }));
 
 import { printSummary } from '../../src/commands/docker-db/index.js';
+
+const paths = {
+  root: '/tmp/ContainerData',
+  composeRoot: '/tmp/ContainerData/docker-compose',
+  volumeRoot: '/tmp/ContainerData/volumes',
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -26,7 +29,7 @@ describe('printSummary', () => {
         bindMode: 'local',
         aofEnabled: true,
       },
-      composeCommand: ['docker', 'compose'],
+      paths, composeCommand: ['docker', 'compose'],
     });
 
     const output = spy.mock.calls.map((call) => call[0]).join('');
@@ -48,7 +51,7 @@ describe('printSummary', () => {
       containerName: 'rabbitmq',
     };
 
-    printSummary({ rabbitmqConfig, composeCommand: ['docker', 'compose'] });
+    printSummary({ rabbitmqConfig, paths, composeCommand: ['docker', 'compose'] });
     const withoutStomp = spy.mock.calls.map((call) => call[0]).join('');
     expect(withoutStomp).toContain('RabbitMQ');
     expect(withoutStomp).toContain('5672');
@@ -58,7 +61,7 @@ describe('printSummary', () => {
     spy.mockClear();
     printSummary({
       rabbitmqConfig: { ...rabbitmqConfig, stomp: { stompPort: 61613, webStompPort: 15674 } },
-      composeCommand: ['docker', 'compose'],
+      paths, composeCommand: ['docker', 'compose'],
     });
     const withStomp = spy.mock.calls.map((call) => call[0]).join('');
     expect(withStomp).toContain('61613');

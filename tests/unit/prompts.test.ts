@@ -1,8 +1,12 @@
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@inquirer/prompts', () => ({
-  input: vi.fn(),
+  checkbox: vi.fn(),
   confirm: vi.fn(),
+  input: vi.fn(),
+  select: vi.fn(),
 }));
 
 vi.mock('../../src/lib/docker.js', () => ({
@@ -13,67 +17,108 @@ vi.mock('../../src/lib/port-check.js', () => ({
   isPortAvailable: vi.fn(),
 }));
 
-import { input, confirm } from '@inquirer/prompts';
+import { checkbox, confirm, input, select } from '@inquirer/prompts';
 import { containerExists } from '../../src/lib/docker.js';
 import { isPortAvailable } from '../../src/lib/port-check.js';
 import {
-  selectDatabases,
+  askInstallRoot,
+  selectServices,
   askContainerName,
   askHostPort,
   askYesNo,
 } from '../../src/commands/docker-db/prompts.js';
-import { CliError } from '../../src/lib/errors.js';
+import { DEFAULT_INSTALL_ROOT } from '../../src/lib/install-root.js';
 
 const mockedInput = vi.mocked(input);
+const mockedCheckbox = vi.mocked(checkbox);
+const mockedSelect = vi.mocked(select);
 const mockedConfirm = vi.mocked(confirm);
 const mockedContainerExists = vi.mocked(containerExists);
 const mockedIsPortAvailable = vi.mocked(isPortAvailable);
 
 beforeEach(() => {
   mockedInput.mockReset();
+  mockedCheckbox.mockReset();
+  mockedSelect.mockReset();
   mockedConfirm.mockReset();
   mockedContainerExists.mockReset();
   mockedIsPortAvailable.mockReset();
 });
 
-describe('selectDatabases', () => {
-  it('selects every database when the user picks "all"', async () => {
-    mockedInput.mockResolvedValue('all');
-    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: true, redis: true, rabbitmq: true });
+describe('askInstallRoot', () => {
+  it('returns the default location', async () => {
+    mockedSelect.mockResolvedValue(true);
+    await expect(askInstallRoot()).resolves.toBe(DEFAULT_INSTALL_ROOT);
   });
 
-  it('selects only the databases named in a comma-separated list', async () => {
-    mockedInput.mockResolvedValue('postgres,redis');
-    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: false, redis: true, rabbitmq: false });
+  it('returns the typed location with trailing separators removed', async () => {
+    mockedSelect.mockResolvedValue(false);
+    const typed = path.join(os.tmpdir(), 'infra data');
+    mockedInput.mockResolvedValue(`${typed}${path.sep}`);
+    await expect(askInstallRoot()).resolves.toBe(typed);
+  });
+});
+
+describe('selectServices', () => {
+  it('disables installed services, lists them last, and preselects the rest', async () => {
+    mockedCheckbox.mockResolvedValue(['rabbitmq']);
+
+    await expect(selectServices(new Set(['postgres', 'redis']))).resolves.toEqual({
+      postgres: false, mongodb: false, redis: false, rabbitmq: true,
+    });
+
+    const { choices } = mockedCheckbox.mock.calls[0][0] as any;
+    expect(choices.map((choice: any) => [choice.value, choice.checked, Boolean(choice.disabled)])).toEqual([
+      ['mongodb', true, false],
+      ['rabbitmq', true, false],
+      ['postgres', false, true],
+      ['redis', false, true],
+    ]);
   });
 
-  it('selects only rabbitmq when it is the only name given', async () => {
-    mockedInput.mockResolvedValue('rabbitmq');
-    await expect(selectDatabases()).resolves.toEqual({ postgres: false, mongodb: false, redis: false, rabbitmq: true });
-  });
-
-  it('falls back to "all" when the input is empty', async () => {
-    mockedInput.mockResolvedValue('');
-    await expect(selectDatabases()).resolves.toEqual({ postgres: true, mongodb: true, redis: true, rabbitmq: true });
-  });
-
-  it('throws a CliError when no recognized database is selected', async () => {
-    mockedInput.mockResolvedValue('unknown');
-    await expect(selectDatabases()).rejects.toThrow(CliError);
+  it('requires at least one selection', async () => {
+    mockedCheckbox.mockResolvedValue([]);
+    await selectServices(new Set());
+    const { validate } = mockedCheckbox.mock.calls[0][0] as any;
+    expect(validate([])).toContain('하나 이상');
+    expect(validate([{}])).toBe(true);
   });
 });
 
 describe('askContainerName', () => {
-  it('returns the value when no container with that name exists', async () => {
-    mockedInput.mockResolvedValue('postgres');
+  it('asks again instead of aborting when the name is taken', async () => {
+    mockedContainerExists.mockImplementation((name) => name === 'postgres');
+    mockedInput.mockImplementation(async (options: any) => {
+      await expect(Promise.resolve(options.validate('postgres'))).resolves.toContain("이미 'postgres' 컨테이너가");
+      expect(await options.validate('postgres2')).toBe(true);
+      return 'postgres2';
+    });
+    await expect(askContainerName('PostgreSQL container name', 'postgres', 'custom')).resolves.toBe('postgres2');
+  });
+});
+
+describe('quick mode', () => {
+  it('uses defaults without prompting when they are available', async () => {
+    mockedIsPortAvailable.mockResolvedValue(true);
     mockedContainerExists.mockReturnValue(false);
-    await expect(askContainerName('PostgreSQL container name', 'postgres')).resolves.toBe('postgres');
+    const selectedPorts = new Set<number>();
+
+    await expect(askHostPort('Redis host port', '6379', selectedPorts, 'quick')).resolves.toBe(6379);
+    await expect(askContainerName('Redis container name', 'redis', 'quick')).resolves.toBe('redis');
+    await expect(askYesNo('AOF?', true, 'quick')).resolves.toBe(true);
+
+    expect(selectedPorts.has(6379)).toBe(true);
+    expect(mockedInput).not.toHaveBeenCalled();
+    expect(mockedConfirm).not.toHaveBeenCalled();
   });
 
-  it('throws a CliError when a container with that name already exists', async () => {
-    mockedInput.mockResolvedValue('postgres');
+  it('asks only for the values whose defaults are taken', async () => {
+    mockedIsPortAvailable.mockResolvedValue(false);
     mockedContainerExists.mockReturnValue(true);
-    await expect(askContainerName('PostgreSQL container name', 'postgres')).rejects.toThrow(CliError);
+    mockedInput.mockResolvedValueOnce('6380').mockResolvedValueOnce('redis2');
+
+    await expect(askHostPort('Redis host port', '6379', new Set(), 'quick')).resolves.toBe(6380);
+    await expect(askContainerName('Redis container name', 'redis', 'quick')).resolves.toBe('redis2');
   });
 });
 
@@ -82,7 +127,7 @@ describe('askHostPort', () => {
     mockedInput.mockResolvedValue('5432');
     const selectedPorts = new Set<number>();
 
-    await expect(askHostPort('PostgreSQL host port', '5432', selectedPorts)).resolves.toBe(5432);
+    await expect(askHostPort('PostgreSQL host port', '5432', selectedPorts, 'custom')).resolves.toBe(5432);
     expect(selectedPorts.has(5432)).toBe(true);
   });
 
@@ -92,7 +137,7 @@ describe('askHostPort', () => {
       return options.default;
     });
 
-    await askHostPort('PostgreSQL host port', '5432', new Set());
+    await askHostPort('PostgreSQL host port', '5432', new Set(), 'custom');
   });
 
   it('rejects a port already selected earlier in this run', async () => {
@@ -103,7 +148,7 @@ describe('askHostPort', () => {
       return '6543';
     });
 
-    await askHostPort('PostgreSQL host port', '5432', new Set([5432]));
+    await askHostPort('PostgreSQL host port', '5432', new Set([5432]), 'custom');
   });
 
   it('rejects a port that is already in use on the host', async () => {
@@ -113,7 +158,7 @@ describe('askHostPort', () => {
       return options.default;
     });
 
-    await askHostPort('PostgreSQL host port', '5432', new Set());
+    await askHostPort('PostgreSQL host port', '5432', new Set(), 'custom');
   });
 });
 
